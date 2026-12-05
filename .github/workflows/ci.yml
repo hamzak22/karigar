@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: karigar
+          POSTGRES_PASSWORD: karigar
+          POSTGRES_DB: karigar_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U karigar" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://karigar:karigar@localhost:5432/karigar_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest --cov=app --cov-report=term-missing
