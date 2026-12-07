@@ -104,3 +104,31 @@ class WorkerProfileOut(BaseModel):
 
 class PublicWorkerProfileOut(WorkerProfileOut):
     recent_reviews: list[ReviewOut]
+
+
+# ---- F9 search -----------------------------------------------------------------------------
+
+WorkerSort = Literal["rating", "rate"]
+
+
+class WorkerSearchItem(BaseModel):
+    """One worker in search results (REQ-SRCH-1 to 5). Never includes the phone (BR-10).
+
+    `hourly_rate` is the rate for the trade searched for, or the lowest of the worker's rates
+    when no trade is given. `skills` lists all of the worker's trades.
+    """
+
+    worker_id: int
+    full_name: str
+    city: CityOut
+    bio: str
+    experience_years: int
+    availability: Availability
+    avg_rating: Decimal
+    rating_count: int
+    hourly_rate: int
+    skills: list[SkillOut]
+
+    @field_serializer("avg_rating")
+    def _rating(self, value: Decimal) -> float:
+        return one_decimal(value)

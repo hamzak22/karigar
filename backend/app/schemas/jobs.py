@@ -73,6 +73,7 @@ class JobOut(BaseModel):
     `bid_count` is filled only for the owner (bids are private, BR-5).
     `has_bid` says whether the viewing worker has already bid on it.
     `booking_id` is filled once a bid is accepted, for the customer and the booked worker only.
+    `is_saved` says whether the viewing worker has saved it (F11).
     """
 
     job_id: int
@@ -93,3 +94,13 @@ class JobOut(BaseModel):
     bid_count: int | None
     has_bid: bool
     booking_id: int | None = None
+    is_saved: bool = False
+
+
+class SavedJobOut(BaseModel):
+    """A saved job (F11). `available` is false once the job is no longer open to the worker
+    (REQ-SAVE-4): it was booked, completed or cancelled, or the worker moved away."""
+
+    saved_at: datetime
+    available: bool
+    job: JobOut

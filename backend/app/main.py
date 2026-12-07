@@ -12,7 +12,17 @@ from app.core.db import Database
 from app.core.errors import register_exception_handlers
 from app.core.logging import add_https_redirect, add_request_logging, configure_logging
 from app.core.throttle import LoginThrottle
-from app.routers import auth, bids, bookings, catalog, health, jobs, workers
+from app.routers import (
+    auth,
+    bids,
+    bookings,
+    catalog,
+    health,
+    jobs,
+    notifications,
+    saved_jobs,
+    workers,
+)
 from app.schemas.common import ErrorBody
 
 API_PREFIX = "/api"
@@ -64,11 +74,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
-    app.include_router(catalog.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
+    app.include_router(catalog.router, prefix=API_PREFIX)  # cities are public; see the router
     app.include_router(workers.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     app.include_router(jobs.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     app.include_router(bids.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     app.include_router(bookings.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
+    app.include_router(notifications.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
+    app.include_router(saved_jobs.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     return app
 
 

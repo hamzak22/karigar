@@ -1,0 +1,132 @@
+@import 'tailwindcss';
+
+/*
+ * Karigar design tokens.
+ *
+ * A marketplace for trades, laid out like the freelance boards people already know: white
+ * cards on a light grey page, near-black text, and one indigo for every action. Status
+ * tags carry their own colours so a list can be scanned without reading. The steel tape
+ * (yellow blade, deep indigo panel) is Karigar's own mark and stays on the sign-in screens.
+ *
+ * Use the semantic names below in components, never raw hex values.
+ */
+@theme {
+  /* Surfaces: a light grey page so white cards stand out */
+  --color-page: #f4f5f8;
+  --color-card: #ffffff;
+  --color-raised: #eceef3; /* hover, pressed, disabled, quiet fills */
+  --color-line: #dde0e8; /* card and row borders */
+
+  /* Text: all three pass WCAG AA on white and on the page grey */
+  --color-fg: #1b1d26;
+  --color-fg-2: #3f4352;
+  --color-fg-3: #5a5f70;
+
+  /* Brand indigo: primary actions, links, selection, focus */
+  --color-accent: #2c3a8a;
+  --color-accent-hover: #232f73;
+  --color-accent-soft: #eaedfa; /* selected chips, soft callouts */
+  --color-accent-ink: #232f73; /* indigo text on the soft fill */
+
+  /* Deep indigo panel for the sign-in screens and toasts */
+  --color-panel-deep: #10142a;
+  --color-panel: #151a30;
+  --color-on-panel: #eceef5;
+  --color-on-panel-2: #a7acc0;
+  --color-on-panel-3: #7f859b;
+  --color-on-panel-positive: #8fe38a;
+  --color-on-panel-negative: #ff8a80;
+
+  /* Status tags */
+  --color-info: #0f5f8c; /* teal-blue, kept apart from the indigo accent */
+  --color-info-bg: #e3f2fa;
+  --color-warning: #8a4b00;
+  --color-warning-bg: #fff1d9;
+  --color-positive: #16a34a;
+  --color-positive-bg: #e6f6ea;
+  --color-positive-ink: #12672f; /* green text on the soft fill */
+  --color-negative: #c62a24;
+  --color-negative-bg: #fdecea;
+
+  /* Rating stars (decorative, never text) */
+  --color-star: #f0a81c;
+
+  /* Avatar tints: soft fill + ink, picked from the name */
+  --color-av1: #dff0da;
+  --color-av1-ink: #1f5b17;
+  --color-av2: #e0ebfb;
+  --color-av2-ink: #1d4b9a;
+  --color-av3: #fdebd3;
+  --color-av3-ink: #87470a;
+  --color-av4: #efe3f8;
+  --color-av4-ink: #61308a;
+  --color-av5: #dcf1f0;
+  --color-av5-ink: #165e5a;
+
+  /* Steel tape (sign-in screens): blade, printed ink, decimetre red, hook steel, casing */
+  --color-tape: #f2b61f;
+  --color-tape-shade: #e5a512;
+  --color-tape-ink: #1a1712;
+  --color-tape-red: #c0302a;
+  --color-steel: #b8bdc7;
+  --color-steel-shade: #8d93a0;
+  --color-casing: #2a2e39;
+  --color-casing-shade: #1d2029;
+
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Type scale, sized for reading on a phone: 16px body, nothing under 14px. */
+  --text-sm: 0.9375rem; /* 15px: secondary text */
+  --text-sm--line-height: 1.375rem;
+  --text-caption: 0.875rem; /* 14px: meta, hints */
+  --text-caption--line-height: 1.25rem;
+  --text-control: 1rem;
+  --text-control--line-height: 1.5rem;
+  --text-title: 2rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.02em;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-rise: rise 420ms var(--ease-out) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* Roman Urdu headlines: Archivo a little wide, medium weight, tight only because it is large. */
+@utility display {
+  font-stretch: 112%;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+
+@layer base {
+  html {
+    @apply bg-page font-sans text-base text-fg antialiased;
+    font-stretch: 100%;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    @apply bg-accent/15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

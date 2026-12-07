@@ -74,6 +74,7 @@ def to_out(row: dict, me: int) -> JobOut:
         bid_count=row["bid_count"] if is_owner else None,
         has_bid=row["has_bid"],
         booking_id=row["booking_id"] if (is_owner or row["booked_worker_id"] == me) else None,
+        is_saved=row["saved_at"] is not None,
     )
 
 

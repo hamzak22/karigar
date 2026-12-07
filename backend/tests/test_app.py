@@ -88,3 +88,11 @@ async def test_nfr_sec_8_unhandled_errors_hide_internals(app, client, customer_h
 
 def test_token_helper_worker_flag():
     assert create_access_token(1, False) != create_access_token(1, True)
+
+
+async def test_req_auth_1_cities_are_public_for_the_registration_form(client):
+    res = await client.get("/api/cities")  # no token: the user has no account yet
+    assert res.status_code == 200
+    assert res.json() == [{"city_id": 1, "name": "Islamabad"}]
+    assert res.headers["Cache-Control"] == "public, max-age=3600"
+    assert (await client.get("/api/categories")).status_code == 401  # still signed-in only

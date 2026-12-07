@@ -1,0 +1,534 @@
+import { ArrowRight, CircleCheck, Clock, Send, Users, X } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useAuth } from '../auth/useAuth'
+import { FieldError, FormAlert, TextAreaField, TextField } from '../components/form'
+import { ConfirmModal } from '../components/Modal'
+import { SaveButton } from '../components/SaveButton'
+import { useToast } from '../components/Toast'
+import {
+  Avatar,
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  CategoryIcon,
+  Chips,
+  DetailLayout,
+  EmptyState,
+  ErrorState,
+  Facts,
+  ListSkeleton,
+  PageHeader,
+  Pill,
+  Section,
+  Segmented,
+  ShowMore,
+  Spinner,
+  Stars,
+  textLink,
+} from '../components/ui'
+import { api, ApiError, errorMessage } from '../lib/api'
+import { ago, AVAILABILITY, BID_STATUS, eta, ETA_OPTIONS, JOB_STATUS, money, plural } from '../lib/format'
+import { usePaged, useResource } from '../lib/hooks'
+import type { Bid, BidSort, FeeType, Job } from '../lib/types'
+
+// Codes that mean the page is out of date: reload it so the user sees why.
+const STALE = new Set(['JOB_NOT_OPEN', 'BID_NOT_PENDING', 'DUPLICATE_BID'])
+const isStale = (err: unknown) => err instanceof ApiError && STALE.has(err.code)
+
+// ---- Customer side: the bids on your job ----
+
+const SORTS: { value: BidSort; label: string }[] = [
+  { value: 'price', label: 'Lowest price' },
+  { value: 'eta', label: 'Soonest' },
+  { value: 'rating', label: 'Top rated' },
+]
+
+function BidCard({ bid, canAccept, onAccept }: { bid: Bid; canAccept: boolean; onAccept: () => void }) {
+  const w = bid.worker
+  const [label, tone] = BID_STATUS[bid.status]
+  return (
+    <li className="px-4 py-5 sm:px-6">
+      <div className="flex items-start gap-3">
+        <Avatar name={w.full_name} availability={w.availability} />
+        <div className="min-w-0 flex-1">
+          <Link
+            to={`/workers/${w.worker_id}`}
+            className="text-lg leading-snug font-semibold text-fg underline-offset-4 outline-none hover:text-accent hover:underline focus-visible:underline"
+          >
+            {w.full_name}
+          </Link>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-2">
+            <Stars rating={w.avg_rating} count={w.rating_count} />
+            <span>{plural(w.experience_years, 'year')} experience</span>
+            {w.availability !== 'AVAILABLE' && <span>{AVAILABILITY[w.availability]}</span>}
+          </div>
+        </div>
+      </div>
+
+      {bid.note && (
+        <p className="mt-4 rounded-xl bg-page px-4 py-3 text-control text-fg-2 sm:ml-15">“{bid.note}”</p>
+      )}
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:pl-15">
+        <div className="flex gap-6">
+          <div>
+            <p className="text-caption text-fg-3">Price</p>
+            <p className="text-xl font-semibold tabular-nums">{money(bid.amount, bid.fee_type)}</p>
+          </div>
+          <div>
+            <p className="text-caption text-fg-3">Can come in</p>
+            <p className="inline-flex items-center gap-1.5 text-xl font-semibold">
+              <Clock size={18} strokeWidth={2} aria-hidden="true" className="text-fg-3" />
+              {eta(bid.eta_minutes)}
+            </p>
+          </div>
+        </div>
+        {bid.status !== 'PENDING' ? (
+          <Badge tone={tone}>{label}</Badge>
+        ) : (
+          canAccept && (
+            <Button onClick={onAccept} className="w-full sm:w-auto">
+              Accept bid
+            </Button>
+          )
+        )}
+      </div>
+    </li>
+  )
+}
+
+function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [sort, setSort] = useState<BidSort>('price')
+  const bids = usePaged((page) => api.jobBids(job.job_id, sort, page), [job.job_id, sort, job.status])
+  const [chosen, setChosen] = useState<Bid | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function accept() {
+    if (!chosen) return
+    setBusy(true)
+    setError(null)
+    try {
+      const booking = await api.acceptBid(chosen.bid_id)
+      toast(`Booked ${chosen.worker.full_name}`)
+      navigate(`/bookings/${booking.booking_id}`)
+    } catch (err) {
+      setError(errorMessage(err))
+      if (isStale(err)) {
+        bids.reload()
+        onStale()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const open = job.status === 'OPEN'
+
+  return (
+    <Section title={job.bid_count ? `Bids (${job.bid_count})` : 'Bids'}>
+      {bids.items.length > 1 && (
+        <div className="mb-4">
+          <Chips label="Sort bids" options={SORTS} value={sort} onChange={setSort} />
+        </div>
+      )}
+      {bids.loading ? (
+        <ListSkeleton rows={2} />
+      ) : bids.error ? (
+        <ErrorState error={bids.error} onRetry={bids.reload} />
+      ) : bids.items.length === 0 ? (
+        <EmptyState icon={Users} title={open ? 'No bids yet' : 'No bids'} body={open ? 'Workers in your area will send their price here' : undefined} />
+      ) : (
+        <>
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
+            {bids.items.map((b) => (
+              <BidCard
+                key={b.bid_id}
+                bid={b}
+                canAccept={open}
+                onAccept={() => {
+                  setError(null)
+                  setChosen(b)
+                }}
+              />
+            ))}
+          </ul>
+          <ShowMore hasMore={bids.hasMore} busy={bids.loadingMore} error={bids.moreError} onClick={bids.loadMore} />
+        </>
+      )}
+
+      <ConfirmModal
+        open={chosen !== null}
+        onClose={() => setChosen(null)}
+        title={`Book ${chosen?.worker.full_name ?? ''}?`}
+        body={chosen && `${money(chosen.amount, chosen.fee_type)}. Other bids will be declined.`}
+        confirmLabel="Accept bid"
+        busy={busy}
+        error={error}
+        onConfirm={accept}
+      />
+    </Section>
+  )
+}
+
+// ---- Worker side: bid, or decline a direct request ----
+
+type BidField = 'amount' | 'fee_type' | 'eta_minutes' | 'note'
+
+function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onStale: () => void }) {
+  const toast = useToast()
+  const [amount, setAmount] = useState('')
+  const [fee, setFee] = useState<FeeType>('FLAT')
+  const [etaMin, setEtaMin] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<Partial<Record<BidField, string>>>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setFormError(null)
+    const n = Number(amount)
+    const found: Partial<Record<BidField, string>> = {
+      amount: !amount ? 'Enter your price' : n < 1 || n > 10_000_000 ? 'Enter Rs 1 to 10,000,000' : undefined,
+      eta_minutes: etaMin === null ? 'Choose when you can come' : undefined,
+      note: note.trim().length > 200 ? 'At most 200 characters' : undefined,
+    }
+    setErrors(found)
+    if (found.amount || found.eta_minutes || found.note) return
+
+    setBusy(true)
+    try {
+      await api.submitBid(job.job_id, {
+        amount: n,
+        fee_type: fee,
+        eta_minutes: etaMin!,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      })
+      toast('Bid sent')
+      onSent()
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) {
+        const { _: general, ...fields } = err.fields
+        setErrors(fields)
+        setFormError(general ?? null)
+      } else {
+        if (isStale(err)) {
+          // The page reloads and this form goes away, so say why in a toast.
+          toast(errorMessage(err), 'error')
+          onStale()
+        } else {
+          setFormError(errorMessage(err))
+        }
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      {formError && <FormAlert>{formError}</FormAlert>}
+      <div className="grid gap-5 sm:grid-cols-2">
+        <TextField
+          label="Your price"
+          required
+          prefix="Rs"
+          inputMode="numeric"
+          placeholder="1500"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, '').slice(0, 8))}
+          error={errors.amount}
+          className="tabular-nums"
+        />
+        <div>
+          <p className="mb-2 text-control font-semibold">Fee</p>
+          <Segmented
+            label="Fee"
+            value={fee}
+            onChange={setFee}
+            options={[
+              { value: 'FLAT', label: 'Whole job' },
+              { value: 'HOURLY', label: 'Per hour' },
+            ]}
+          />
+          {errors.fee_type && <FieldError>{errors.fee_type}</FieldError>}
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-2 text-control font-semibold">
+          Can come in<span aria-hidden="true" className="ml-0.5 text-accent">*</span>
+        </p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {ETA_OPTIONS.map((m) => {
+            const on = etaMin === m
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setEtaMin(m)
+                  setErrors((er) => ({ ...er, eta_minutes: undefined }))
+                }}
+                className={`h-11 rounded-full border text-sm font-semibold outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-3 focus-visible:ring-accent/30 ${
+                  on
+                    ? 'border-accent bg-accent-soft text-accent-ink'
+                    : errors.eta_minutes
+                      ? 'border-negative/60 text-fg-2'
+                      : 'border-line text-fg-2 hover:border-fg-3/50'
+                }`}
+              >
+                {eta(m)}
+              </button>
+            )
+          })}
+        </div>
+        {errors.eta_minutes && <FieldError>{errors.eta_minutes}</FieldError>}
+      </div>
+
+      <TextAreaField
+        label="Note"
+        placeholder="Optional"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        error={errors.note}
+        maxLength={200}
+        rows={2}
+      />
+
+      <div>
+        <Button type="submit" icon={Send} busy={busy} className="w-full sm:w-auto sm:min-w-44">
+          Send bid
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function DeclineButton({ job, onDone }: { job: Job; onDone: (j: Job) => void }) {
+  const toast = useToast()
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function decline() {
+    if (note.trim().length > 200) return setError('Keep the reason under 200 characters')
+    setBusy(true)
+    setError(null)
+    try {
+      onDone(await api.declineJob(job.job_id, note.trim() || undefined))
+      setOpen(false)
+      toast('Request declined')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Button variant="danger" icon={X} onClick={() => setOpen(true)} className="w-full">
+        Decline request
+      </Button>
+      <ConfirmModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Decline this request?"
+        confirmLabel="Decline"
+        danger
+        busy={busy}
+        error={error}
+        onConfirm={decline}
+      >
+        <TextAreaField
+          label="Reason"
+          placeholder="Optional"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={200}
+          rows={2}
+        />
+      </ConfirmModal>
+    </>
+  )
+}
+
+// ---- The page ----
+
+export default function JobDetail() {
+  const id = Number(useParams().id)
+  const { user } = useAuth()
+  const toast = useToast()
+  const job = useResource(() => api.job(id), [id])
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+
+  const j = job.data
+  if (job.error && !j) return <ErrorState error={job.error} onRetry={job.reload} />
+  if (!j) return <Spinner />
+
+  const [label, tone] = JOB_STATUS[j.status]
+  const open = j.status === 'OPEN'
+  const direct = j.visibility === 'DIRECT'
+  const iAmTarget = direct && j.target_worker?.user_id === user?.user_id
+
+  async function cancel() {
+    setCancelBusy(true)
+    setCancelError(null)
+    try {
+      job.set(await api.cancelJob(id))
+      setCancelOpen(false)
+      toast('Job cancelled')
+    } catch (err) {
+      setCancelError(errorMessage(err))
+      if (isStale(err)) job.reload()
+    } finally {
+      setCancelBusy(false)
+    }
+  }
+
+  const facts: [string, ReactNode, 'wide'?][] = [['Location', `${j.area}, ${j.city.name}`]]
+  if (j.address_detail) facts.push(['Address', j.address_detail])
+  if (j.is_owner && j.target_worker) {
+    facts.push([
+      'Sent to',
+      <Link key="to" to={`/workers/${j.target_worker.user_id}`} className={textLink}>
+        {j.target_worker.full_name}
+      </Link>,
+    ])
+  }
+  if (!j.is_owner) facts.push(['Customer', j.customer.full_name])
+
+  const worker = !j.is_owner
+
+  const side = (
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-3">
+        <Badge tone={tone}>{label}</Badge>
+        <span className="text-caption text-fg-3">Posted {ago(j.created_at)}</span>
+      </div>
+      <p className="mt-4 text-caption text-fg-3">Budget</p>
+      <p className="text-2xl font-semibold tabular-nums">{j.budget !== null ? money(j.budget) : 'Open to offers'}</p>
+      {j.is_owner && open && j.bid_count !== null && (
+        <p className="mt-1 text-sm font-semibold text-accent-ink">{j.bid_count ? plural(j.bid_count, 'bid') : 'No bids yet'}</p>
+      )}
+
+      <div className="mt-5 flex flex-col gap-2">
+        {j.booking_id && (
+          <Link to={`/bookings/${j.booking_id}`} className={buttonClass('primary', 'md', 'w-full')}>
+            View booking
+            <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        )}
+        {worker && open && !j.has_bid && (
+          <a href="#bid" className={buttonClass('primary', 'md', 'w-full lg:hidden')}>
+            Send a bid
+          </a>
+        )}
+        {worker && open && j.has_bid && (
+          <div className="rounded-xl bg-positive-bg px-4 py-3">
+            <p className="flex items-center gap-2 text-control font-semibold text-positive-ink">
+              <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />
+              Bid sent
+            </p>
+            <p className="mt-0.5 text-sm text-fg-2">You’ll hear back if it’s accepted</p>
+            <Link to="/bids" className={`${textLink} mt-2 inline-block text-sm`}>
+              My bids
+            </Link>
+          </div>
+        )}
+        {worker && user?.is_worker && (open || j.is_saved) && (
+          <SaveButton
+            key={String(j.is_saved)}
+            look="full"
+            jobId={j.job_id}
+            saved={j.is_saved}
+            onChange={(is_saved) => job.set({ ...j, is_saved })}
+          />
+        )}
+        {iAmTarget && open && <DeclineButton job={j} onDone={job.set} />}
+        {j.is_owner && open && (
+          <Button
+            variant="danger"
+            className="w-full"
+            onClick={() => {
+              setCancelError(null)
+              setCancelOpen(true)
+            }}
+          >
+            Cancel job
+          </Button>
+        )}
+      </div>
+    </Card>
+  )
+
+  const main = (
+    <>
+      {j.cancel_note && (
+        <div className="mb-4 rounded-2xl border border-line bg-card px-4 py-3 text-control">
+          <span className="font-semibold">Declined: </span>
+          {j.cancel_note}
+        </div>
+      )}
+
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap gap-2">
+          <Pill>
+            <CategoryIcon iconKey={j.category.icon_key} size={15} />
+            {j.category.name_en}
+          </Pill>
+          {direct && (
+            <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-info-bg px-3 text-caption font-semibold text-info">
+              <Send size={14} strokeWidth={2} aria-hidden="true" />
+              {iAmTarget ? 'Sent to you' : 'Direct request'}
+            </span>
+          )}
+        </div>
+        <p className="mt-4 text-control leading-7 whitespace-pre-line wrap-break-word text-fg">{j.description}</p>
+        <div className="mt-6 border-t border-line pt-5">
+          <Facts items={facts} />
+        </div>
+      </Card>
+
+      {j.is_owner && (open || (j.bid_count ?? 0) > 0) && <Bids job={j} onStale={job.reload} />}
+
+      {worker && open && !j.has_bid && (
+        <section id="bid" className="mt-8 scroll-mt-24">
+          <h2 className="mb-3 text-lg font-semibold">Send a bid</h2>
+          <Card className="p-5 sm:p-6">
+            <BidForm job={j} onSent={() => job.set({ ...j, has_bid: true })} onStale={job.reload} />
+          </Card>
+        </section>
+      )}
+    </>
+  )
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader back={j.is_owner ? '/jobs' : '/feed'} title={j.title} />
+      <DetailLayout main={main} side={side} />
+
+      <ConfirmModal
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        title="Cancel this job?"
+        body={j.bid_count ? 'Its bids will be declined.' : undefined}
+        confirmLabel="Cancel job"
+        cancelLabel="Keep job"
+        danger
+        busy={cancelBusy}
+        error={cancelError}
+        onConfirm={cancel}
+      />
+    </div>
+  )
+}

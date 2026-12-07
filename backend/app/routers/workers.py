@@ -5,23 +5,55 @@ F2: GET/PUT /api/workers/me, PUT /api/workers/me/skills, GET /api/workers/{worke
 F9 adds GET /api/workers (search).
 """
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 
 from app.core.db import Database
 from app.core.deps import current_user, get_db, require_worker
 from app.core.security import TokenClaims
 from app.schemas.auth import AuthOut
-from app.schemas.common import ErrorBody
+from app.schemas.common import ErrorBody, Page, PageParams
 from app.schemas.workers import (
     ProfileUpdateIn,
     PublicWorkerProfileOut,
     SkillsIn,
     WorkerProfileOut,
+    WorkerSearchItem,
+    WorkerSort,
 )
 from app.services import auth as auth_service
+from app.services import search as search_service
 from app.services import workers as service
 
 router = APIRouter(prefix="/workers", tags=["workers"])
+
+
+@router.get(
+    "",
+    response_model=Page[WorkerSearchItem],
+    responses={422: {"model": ErrorBody, "description": "Unknown trade or city, bad filter"}},
+)
+async def search_workers(
+    params: PageParams = Depends(),
+    category_id: int | None = Query(None, gt=0, description="Only workers with this trade"),
+    city_id: int | None = Query(None, gt=0, description="Only workers in this city"),
+    min_rating: float | None = Query(None, ge=0, le=5, description="Rating at least this"),
+    available_only: bool = Query(False, description="Only workers who are AVAILABLE now"),
+    sort: WorkerSort = Query("rating", description="rating (best first) or rate (lowest first)"),
+    user: TokenClaims = Depends(current_user),
+    db: Database = Depends(get_db),
+) -> Page[WorkerSearchItem]:
+    """Find workers to hire (REQ-SRCH-1 to 5). Only workers with at least one trade are
+    listed, never the caller. No phone numbers."""
+    return await search_service.workers(
+        db,
+        user.user_id,
+        category_id=category_id,
+        city_id=city_id,
+        min_rating=min_rating,
+        available_only=available_only,
+        sort=sort,
+        params=params,
+    )
 
 
 @router.post("/me", response_model=AuthOut)

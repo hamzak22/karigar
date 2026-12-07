@@ -77,3 +77,65 @@ async def recent_reviews(conn: Conn, worker_id: int, limit: int = 5) -> list[dic
         (worker_id, limit),
     )
     return await cur.fetchall()
+
+
+# F9: sort orders come from this fixed lookup, never from user text (NFR-SEC-4).
+SEARCH_ORDER = {
+    "rating": "avg_rating DESC, rating_count DESC, hourly_rate ASC",
+    "rate": "hourly_rate ASC, avg_rating DESC, rating_count DESC",
+}
+
+
+async def search(
+    conn: Conn,
+    *,
+    viewer_id: int,
+    category_id: int | None,
+    city_id: int | None,
+    min_rating: float | None,
+    available_only: bool,
+    sort: str,
+    limit: int,
+    offset: int,
+) -> list[dict]:
+    """Workers with at least one skill, one row each, over `v_worker_search` (REQ-SRCH-1 to 5).
+
+    The view has one row per skill: rows are grouped per worker. With a trade filter, only
+    workers holding that trade are kept and `hourly_rate` is their rate for it; otherwise it
+    is their lowest rate. The viewer never finds themselves (no self-dealing).
+    """
+    order = SEARCH_ORDER[sort]  # KeyError on anything else: the router only lets these in
+    cur = await conn.execute(
+        f"""
+        SELECT worker_id, full_name, city_id, city_name, bio, experience_years, availability,
+               avg_rating, rating_count,
+               min(v.hourly_rate) FILTER (
+                 WHERE %(category_id)s::int IS NULL OR v.category_id = %(category_id)s
+               ) AS hourly_rate,
+               jsonb_agg(jsonb_build_object(
+                 'category_id', v.category_id, 'name_en', v.name_en,
+                 'name_roman_urdu', v.name_roman_urdu, 'icon_key', v.icon_key,
+                 'hourly_rate', v.hourly_rate) ORDER BY v.name_en) AS skills
+        FROM v_worker_search v
+        WHERE v.worker_id <> %(me)s
+          AND (%(city_id)s::int IS NULL OR v.city_id = %(city_id)s)
+          AND (%(min_rating)s::numeric IS NULL
+               OR round(v.avg_rating, 1) >= %(min_rating)s::numeric)
+          AND (NOT %(available_only)s OR v.availability = 'AVAILABLE')
+        GROUP BY worker_id, full_name, city_id, city_name, bio, experience_years,
+                 availability, avg_rating, rating_count
+        HAVING %(category_id)s::int IS NULL OR bool_or(v.category_id = %(category_id)s)
+        ORDER BY {order}, worker_id
+        LIMIT %(limit)s OFFSET %(offset)s
+        """,  # noqa: S608 - `order` comes from SEARCH_ORDER; every value is a bound parameter
+        {
+            "me": viewer_id,
+            "category_id": category_id,
+            "city_id": city_id,
+            "min_rating": min_rating,
+            "available_only": available_only,
+            "limit": limit,
+            "offset": offset,
+        },
+    )
+    return await cur.fetchall()

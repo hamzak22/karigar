@@ -4,7 +4,8 @@ decide what that viewer may see (BR-5, BR-10, REQ-JOB-4)."""
 from app.core.db import Conn
 
 # One row per job, with what the viewer needs: names, bid count, whether the viewer has bid,
-# the booking (if any) and who is booked, and whether the viewer matches the job under BR-3.
+# the booking (if any) and who is booked, when the viewer saved it (F11, else null), and
+# whether the viewer matches the job under BR-3.
 _JOB_FOR_VIEWER = """
 SELECT j.job_id, j.title, j.description, j.area, j.address_detail, j.budget, j.visibility,
        j.status, j.cancel_note, j.created_at,
@@ -16,6 +17,8 @@ SELECT j.job_id, j.title, j.description, j.area, j.address_detail, j.budget, j.v
        EXISTS (SELECT 1 FROM bids b WHERE b.job_id = j.job_id AND b.worker_id = %(me)s)
          AS has_bid,
        bk.booking_id, bk.worker_id AS booked_worker_id,
+       (SELECT sv.saved_at FROM saved_jobs sv
+        WHERE sv.job_id = j.job_id AND sv.worker_id = %(me)s) AS saved_at,
        (j.city_id = me.city_id AND EXISTS (
           SELECT 1 FROM worker_skills ws
           WHERE ws.worker_id = %(me)s AND ws.category_id = j.category_id)) AS viewer_matches
@@ -193,3 +196,17 @@ async def reject_pending_bids(conn: Conn, job_id: int) -> list[int]:
         (job_id,),
     )
     return [row["worker_id"] for row in await cur.fetchall()]
+
+
+async def list_saved(conn: Conn, worker_id: int, limit: int, offset: int) -> list[dict]:
+    """The jobs a worker saved, most recently saved first, whatever their status (F11)."""
+    cur = await conn.execute(
+        _JOB_FOR_VIEWER  # noqa: S608 - constant SQL; every value is a bound parameter
+        + """
+        WHERE j.job_id IN (SELECT job_id FROM saved_jobs WHERE worker_id = %(me)s)
+        ORDER BY saved_at DESC, j.job_id DESC
+        LIMIT %(limit)s OFFSET %(offset)s
+        """,
+        {"me": worker_id, "limit": limit, "offset": offset},
+    )
+    return await cur.fetchall()

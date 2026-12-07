@@ -14,7 +14,7 @@ every feature (see the last section).
   Ghafoor (docs).
 - **Order of work:** finish the whole backend, then build the frontend. GitHub, Supabase and
   Render are not set up yet; Hamza will do that.
-- **Git:** the repo is initialised but nothing is committed. Commit only when asked.
+- **Git:** set up by Hamza. Commit only when asked.
 
 ## Status
 
@@ -29,10 +29,10 @@ every feature (see the last section).
 | F6 Accept | `POST /bids/{id}/accept`: transaction with locking, plus a 20-client concurrency test | Done |
 | F7 Lifecycle | Booking list and detail, `PATCH /bookings/{id}/status` (transition table) | Done |
 | F8 Reviews | Submit a review; rating recalculated in the same transaction | Done |
-| Next step | Set up git, Render, Vercel and Supabase; test the endpoints; build the frontend for F1 to F8 | **Next**. F9 to F11 come after that |
-| F9 Search | `GET /workers` over the `v_worker_search` view | Not started |
-| F10 Notifications | List, unread count, mark read, mark all read | Not started |
-| F11 Saved jobs | List, save, unsave (save is idempotent) | Not started |
+| F9 Search | `GET /workers` over the `v_worker_search` view | Done, with the Find workers screen |
+| F10 Notifications | List, unread count, mark read, mark all read | Done, with the bell and the Notifications screen |
+| F11 Saved jobs | List, save, unsave (save is idempotent) | Done, with save toggles and the Saved screen |
+| Next step | Set up Render, Vercel and Supabase; test the endpoints end to end | **Next**. Git is set up |
 
 ## Stack
 
@@ -292,6 +292,42 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
   reviews of one worker all count; a single UPDATE with a subquery could miss one.
 - The worker gets `REVIEW_POSTED` (ref REVIEW).
 
+### Worker search (F9)
+
+- `GET /workers` is open to any signed-in user. Filters, all optional: `category_id`, `city_id`,
+  `min_rating` (0 to 5), `available_only` (AVAILABLE only); `sort=rating` (default:
+  `avg_rating DESC, rating_count DESC`) or `rate` (`hourly_rate ASC`), from a fixed lookup in
+  `repositories/workers.SEARCH_ORDER`. Paginated; the client shows pages of 10.
+- One row per worker (the view has one per skill, grouped in SQL). `hourly_rate` is the rate
+  for the trade searched for, or the worker's lowest rate without one. `skills` lists all trades.
+- Only workers with at least one skill; never the caller. No phone (BR-10).
+- `min_rating` compares the rating as shown, rounded to 1 decimal (BR-13): 4.25 passes 4.3.
+- An unknown trade or city → 422 `UNKNOWN_CATEGORY` / `UNKNOWN_CITY`. No city means every city;
+  the client defaults the filter to the user's own city.
+
+### Notifications read side (F10)
+
+- Per account, not per side. `GET /notifications` (`?unread_only=`, paginated, newest first),
+  `GET /notifications/unread-count` → `{unread}`, `POST /notifications/{id}/read` →
+  `NotificationOut` (idempotent), `POST /notifications/read-all` → `{updated}`.
+- Someone else's or an unknown id → 404 `NOTIFICATION_NOT_FOUND`.
+- Client: the bell polls the count every 30 s while the tab is visible, and on every screen
+  change (`frontend/src/notifications/UnreadProvider.tsx`). Opening a notification marks it
+  read and goes to its job, booking or (for `REVIEW`) the worker's own profile, switching the
+  Hire/Work side to match the type (`notifications/meta.ts`).
+
+### Saved jobs (F11)
+
+- Worker mode. `PUT /saved-jobs/{job_id}` and `DELETE` both return 204 and are idempotent.
+- Save: already saved → 204, whatever the job's state now. Otherwise the job must be visible to
+  the worker (`jobs.can_see`, else 404 `JOB_NOT_FOUND`), not their own (422 `OWN_JOB`) and
+  OPEN (409 `JOB_NOT_OPEN`).
+- `GET /saved-jobs` → `Page[SavedJobOut]` `{saved_at, available, job}`, most recently saved
+  first. Closed jobs stay until removed, with `available = false` (REQ-SAVE-4). The job
+  follows the usual `JobOut` rules (address hidden, no bid count).
+- `JobOut.is_saved` (from `saved_at` in the shared job query) drives the save toggle in the
+  feed and on the job page.
+
 ### Notification templates
 
 All types and messages live in `services/notification_templates.py`. Messages to workers lead
@@ -351,7 +387,8 @@ with a short Roman Urdu phrase. Use it for every new notification.
 | `POST /api/auth/login` | none | `AuthOut`; 401; 429 |
 | `GET /api/auth/me` | user | `UserOut` |
 | `PATCH /api/auth/me` | user | `{city_id}` → `UserOut`; 409 `ACTIVE_BOOKINGS` (workers); 422 `UNKNOWN_CITY` |
-| `GET /api/categories`, `GET /api/cities` | user | `Cache-Control: private, max-age=3600` |
+| `GET /api/cities` | none | Public: the registration form needs it. `Cache-Control: public, max-age=3600` |
+| `GET /api/categories` | user | `Cache-Control: private, max-age=3600` |
 | `POST /api/workers/me` | user | Turns on worker mode; returns `AuthOut` |
 | `GET /api/workers/me` | worker | `WorkerProfileOut` |
 | `PUT /api/workers/me` | worker | Partial update of bio, experience and availability |
@@ -371,8 +408,14 @@ with a short Roman Urdu phrase. Use it for every new notification.
 | `GET /api/bookings/{id}` | user (party) | `BookingOut`; 404 `BOOKING_NOT_FOUND` |
 | `PATCH /api/bookings/{id}/status` | user (party) | `{status, reason?}`; 403 `NOT_ALLOWED`; 409 `INVALID_TRANSITION`; 422 |
 | `POST /api/bookings/{id}/review` | user (customer) | 201 `ReviewOut`; 403 `NOT_CUSTOMER`; 409 `BOOKING_NOT_COMPLETED` / `ALREADY_REVIEWED`; 422 |
-
-The planned endpoints for F9 to F11 are in the endpoint table in section 4 of the guide.
+| `GET /api/workers` | user | `Page[WorkerSearchItem]`; `?category_id=&city_id=&min_rating=&available_only=&sort=rating\|rate&page=&size=`; 422 |
+| `GET /api/notifications` | user | `Page[NotificationOut]`; `?unread_only=&page=&size=` |
+| `GET /api/notifications/unread-count` | user | `{unread}` |
+| `POST /api/notifications/{id}/read` | user (owner) | `NotificationOut`; 404 `NOTIFICATION_NOT_FOUND` |
+| `POST /api/notifications/read-all` | user | `{updated}` |
+| `GET /api/saved-jobs` | worker | `Page[SavedJobOut]`; `?page=&size=` |
+| `PUT /api/saved-jobs/{job_id}` | worker | 204; 404 `JOB_NOT_FOUND`; 409 `JOB_NOT_OPEN`; 422 `OWN_JOB` |
+| `DELETE /api/saved-jobs/{job_id}` | worker | 204, saved or not |
 
 ## Running it (Windows notes)
 
@@ -387,7 +430,8 @@ The planned endpoints for F9 to F11 are in the endpoint table in section 4 of th
   - The `pytest_asyncio_loop_factories` hook in `tests/conftest.py` selects the selector event
     loop on Windows.
 - **Local Postgres:** PostgreSQL 18 runs as a Windows service on port 5432; Hamza has the
-  password. Create a `karigar_test` database on it for the test suite.
+  password. The `karigar_test` database exists on it for the test suite; point
+  `TEST_DATABASE_URL` at it (same credentials, database `karigar_test`).
 
 ## Testing
 
@@ -414,6 +458,9 @@ The planned endpoints for F9 to F11 are in the endpoint table in section 4 of th
   | `test_reviews_api.py` | F8: BR-9, BR-13 (5, 4, 4 → 4.33 shown as 4.3), simultaneous reviews |
   | `test_city_change_api.py` | `PATCH /auth/me`: customers move freely; workers' feed and bidding follow, leftovers withdrawn, active booking blocks, race with a bid |
   | `test_booking_rules.py` | F5 to F8 request models, transition table and templates; no database |
+  | `test_search_api.py` | F9: one row per worker, trade/city/rating/availability filters, both sorts, pages, 422s |
+  | `test_notifications_api.py` | F10: order, unread count, mark one (idempotent) and all, owner only |
+  | `test_saved_jobs_api.py` | F11: save/list/flags, idempotent save and unsave, closed jobs flagged, visibility, own job |
   | `factories.py` | Helpers: `register`, `worker(skills, availability)`, `post_job`, `job_payload`, `place_bid`, `accept`, `change_status`, `booked(status=…)`, `notifications`, `add_bid` (SQL, skips F5 checks) and `sql` |
 
 - The `factories.py` helpers build data through the real API. `add_bid` inserts with SQL, for
