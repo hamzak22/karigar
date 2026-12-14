@@ -26,6 +26,8 @@ import type {
   SavedJob,
   SkillIn,
   StatusChangeIn,
+  Ticket,
+  TicketIn,
   User,
   WorkerProfile,
   WorkerSearchItem,
@@ -191,4 +193,9 @@ export const api = {
   savedJobs: (page: number) => request<Page<SavedJob>>('GET', `/saved-jobs${qs({ page, size: PAGE_SIZE })}`),
   saveJob: (jobId: number) => request<void>('PUT', `/saved-jobs/${jobId}`),
   unsaveJob: (jobId: number) => request<void>('DELETE', `/saved-jobs/${jobId}`),
+
+  // Help & support
+  createTicket: (data: TicketIn) => request<Ticket>('POST', '/support/tickets', data),
+  tickets: (page: number) => request<Page<Ticket>>('GET', `/support/tickets${qs({ page, size: PAGE_SIZE })}`),
+  ticket: (id: number) => request<Ticket>('GET', `/support/tickets/${id}`),
 }

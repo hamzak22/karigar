@@ -1,5 +1,5 @@
-// Mirrors backend/app/schemas: auth, catalog, workers, jobs, bids, bookings, notifications
-// and common.
+// Mirrors backend/app/schemas: auth, catalog, workers, jobs, bids, bookings, notifications,
+// common and support.
 
 export type Role = 'CUSTOMER' | 'WORKER'
 
@@ -290,7 +290,7 @@ export interface Review {
 
 // ---- F10 notifications ----
 
-export type RefType = 'JOB' | 'BID' | 'BOOKING' | 'REVIEW'
+export type RefType = 'JOB' | 'BID' | 'BOOKING' | 'REVIEW' | 'TICKET'
 
 export interface Notification {
   notification_id: number
@@ -300,4 +300,29 @@ export interface Notification {
   ref_id: number | null
   is_read: boolean
   created_at: string
+}
+
+// ---- Help & support ----
+
+export type SupportTopic = 'ACCOUNT' | 'JOB' | 'BOOKING' | 'PAYMENT' | 'SAFETY' | 'APP_PROBLEM' | 'OTHER'
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'
+
+export interface Ticket {
+  ticket_id: number
+  topic: SupportTopic
+  subject: string
+  message: string
+  booking_id: number | null
+  status: TicketStatus
+  /** The team's answer, once there is one. */
+  reply: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface TicketIn {
+  topic: SupportTopic
+  subject: string
+  message: string
+  booking_id?: number
 }

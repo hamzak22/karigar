@@ -5,12 +5,12 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-RefType = Literal["JOB", "BID", "BOOKING", "REVIEW"]
+RefType = Literal["JOB", "BID", "BOOKING", "REVIEW", "TICKET"]
 
 
 class NotificationOut(BaseModel):
     """One notification. `ref_type` and `ref_id` say what it is about, so the client can
-    open it: a job, a bid, a booking or a review."""
+    open it: a job, a bid, a booking, a review or a support request."""
 
     notification_id: int
     type: str

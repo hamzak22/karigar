@@ -32,6 +32,7 @@ every feature (see the last section).
 | F9 Search | `GET /workers` over the `v_worker_search` view | Done, with the Find workers screen |
 | F10 Notifications | List, unread count, mark read, mark all read | Done, with the bell and the Notifications screen |
 | F11 Saved jobs | List, save, unsave (save is idempotent) | Done, with save toggles and the Saved screen |
+| Support | Help & support: FAQ screen, support requests (`/support/tickets`), answered by the team in Supabase | Done, with the Help screens (Account → Help & support) |
 | Next step | Set up Render, Vercel and Supabase; test the endpoints end to end | **Next**. Git is set up |
 
 ## Stack
@@ -328,6 +329,29 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
 - `JobOut.is_saved` (from `saved_at` in the shared job query) drives the save toggle in the
   feed and on the job page.
 
+### Help & support (not in the SRS; added at Hamza's request)
+
+- Any signed-in account, per account rather than per side. `POST /support/tickets`
+  `{topic, subject 3..100, message 10..2000, booking_id?}` → 201 `TicketOut`; `GET` list
+  (newest first, paginated) and `GET /support/tickets/{id}`. `TicketIn` forbids unknown fields,
+  so a client cannot set `status` or `reply`.
+- Topics: ACCOUNT, JOB, BOOKING, PAYMENT, SAFETY, APP_PROBLEM, OTHER. Status: OPEN,
+  IN_PROGRESS, RESOLVED.
+- `booking_id` must be one of the caller's bookings, else 404 `BOOKING_NOT_FOUND`. Someone
+  else's ticket → 404 `TICKET_NOT_FOUND`.
+- At most 5 unresolved tickets per user → 409 `TOO_MANY_OPEN_TICKETS`. The user row is locked
+  `FOR NO KEY UPDATE` while counting, so the cap holds under concurrent sends.
+- **There is no staff role.** The team answers in the Supabase dashboard by setting `status`
+  and `reply` on `support_tickets`; a trigger updates `updated_at`.
+- **Notifications** (`004_support_notifications.sql`): trigger `support_tickets_notify` writes
+  one per edit, ref `TICKET`: `SUPPORT_REPLY` for a new or changed non-blank reply (wins over a
+  status change in the same edit), else `SUPPORT_IN_PROGRESS` / `SUPPORT_RESOLVED` on that
+  status change. Back to OPEN or clearing the reply sends nothing. The wording is in the
+  trigger, not `notification_templates.py` (which lists the types). Not tied to a side; the
+  client opens `/help/requests/{id}`.
+- The FAQ text lives in `frontend/src/support/faq.ts` and describes the rules in this file:
+  update it when a rule changes.
+
 ### Notification templates
 
 All types and messages live in `services/notification_templates.py`. Messages to workers lead
@@ -372,8 +396,11 @@ with a short Roman Urdu phrase. Use it for every new notification.
   - `bids`: `one_bid_per_worker`, the `eta` CHECK, the `no_self_bid` trigger
   - `bookings`: unique `job_id` and `bid_id`; `cancel_recorded`, `started_recorded`, `completed_recorded`, `no_self_booking`; plus `cancelled_at`
   - `reviews`: `one_review_per_booking`, rating 1 to 5, `no_self_review`
-  - `notifications`: `ref_type` CHECK, `ref_complete`
+  - `notifications`: `ref_type` CHECK (TICKET added in `004`), `ref_complete`
   - `saved_jobs`: primary key (worker, job)
+  - `support_tickets` (`003_support.sql`): topic and status CHECKs, optional `booking_id`
+    (`ON DELETE SET NULL`), `reply`, `updated_at` kept by trigger `support_tickets_touch`;
+    indexes `support_user_idx` and the partial `support_queue_idx` (unresolved, oldest first)
 - **Indexes and view (`002_indexes.sql`):** indexes for the job feed, direct requests, a
   customer's jobs, bids, bookings, reviews, skills, ratings, `users_city_idx`, notifications and
   unread notifications. View `v_worker_search` has one row per worker skill.
@@ -416,6 +443,9 @@ with a short Roman Urdu phrase. Use it for every new notification.
 | `GET /api/saved-jobs` | worker | `Page[SavedJobOut]`; `?page=&size=` |
 | `PUT /api/saved-jobs/{job_id}` | worker | 204; 404 `JOB_NOT_FOUND`; 409 `JOB_NOT_OPEN`; 422 `OWN_JOB` |
 | `DELETE /api/saved-jobs/{job_id}` | worker | 204, saved or not |
+| `POST /api/support/tickets` | user | 201 `TicketOut`; 404 `BOOKING_NOT_FOUND`; 409 `TOO_MANY_OPEN_TICKETS`; 422 |
+| `GET /api/support/tickets` | user | `Page[TicketOut]`; `?page=&size=` |
+| `GET /api/support/tickets/{id}` | user (owner) | `TicketOut`; 404 `TICKET_NOT_FOUND` |
 
 ## Running it (Windows notes)
 
@@ -461,6 +491,7 @@ with a short Roman Urdu phrase. Use it for every new notification.
   | `test_search_api.py` | F9: one row per worker, trade/city/rating/availability filters, both sorts, pages, 422s |
   | `test_notifications_api.py` | F10: order, unread count, mark one (idempotent) and all, owner only |
   | `test_saved_jobs_api.py` | F11: save/list/flags, idempotent save and unsave, closed jobs flagged, visibility, own job |
+  | `test_support_api.py` | Support: send/list/open, team reply shown, owner only, booking link, field rules, the open-ticket cap and its race, notifications on team edits |
   | `factories.py` | Helpers: `register`, `worker(skills, availability)`, `post_job`, `job_payload`, `place_bid`, `accept`, `change_status`, `booked(status=…)`, `notifications`, `add_bid` (SQL, skips F5 checks) and `sql` |
 
 - The `factories.py` helpers build data through the real API. `add_bid` inserts with SQL, for

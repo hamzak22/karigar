@@ -1,0 +1,84 @@
+// The questions on the Help screen. Every answer describes how Karigar behaves now
+// (backend/IMPLEMENTATION.md): update it here when a rule changes.
+
+export type FaqGroup = 'hiring' | 'working' | 'account'
+
+export interface Faq {
+  q: string
+  a: string
+}
+
+export const FAQ_GROUPS: { value: FaqGroup; label: string }[] = [
+  { value: 'hiring', label: 'Hiring' },
+  { value: 'working', label: 'Working' },
+  { value: 'account', label: 'Account' },
+]
+
+export const FAQ: Record<FaqGroup, Faq[]> = {
+  hiring: [
+    {
+      q: 'How do I hire someone?',
+      a: 'Post a job with the trade, city and area. Workers in that city who do that trade send you a price and an arrival time. Compare them by price, arrival time or rating, then accept the one you want. That creates the booking.',
+    },
+    {
+      q: 'Can I ask one worker directly?',
+      a: 'Yes. Open Find workers, pick a worker and tap Send a request. Only that worker sees it. They can send you a price or decline.',
+    },
+    {
+      q: 'When do I get the worker’s phone number?',
+      a: 'As soon as you accept a bid. Both of you then see each other’s number, and the worker sees your full address. Before that, workers only see the area.',
+    },
+    {
+      q: 'How do I pay?',
+      a: 'You pay the worker directly, at the price you accepted: a flat fee or an hourly rate. Karigar does not take payment in the app.',
+    },
+    {
+      q: 'Can I cancel?',
+      a: 'An open job can be cancelled from its page, and any bids on it are withdrawn. A booking can be cancelled by either side while it is scheduled or in progress; you will be asked for a short reason.',
+    },
+    {
+      q: 'How do reviews work?',
+      a: 'Once the worker marks the booking as done, you can rate them from 1 to 5 stars and add a comment. Each booking gets one review.',
+    },
+  ],
+  working: [
+    {
+      q: 'How do I start getting jobs?',
+      a: 'Turn on worker mode from your Account page, then add your trades and hourly rates on your Profile and set yourself as available. Open jobs in your city and trades then appear under Find work.',
+    },
+    {
+      q: 'Why don’t I see some jobs?',
+      a: 'Find work only shows open jobs in your home city and your trades, plus direct requests sent to you. Add trades on your Profile, or change your city on the Account page.',
+    },
+    {
+      q: 'Can I change my bid?',
+      a: 'You can send one bid per job, and it can’t be edited once sent. Check the price and arrival time before you send it.',
+    },
+    {
+      q: 'What happens when my bid is accepted?',
+      a: 'You get a notification and the job moves to Bookings, where you will find the customer’s phone number and address. Tap Start job when you begin the work and Mark as done when it is finished.',
+    },
+    {
+      q: 'Why can’t I change my city?',
+      a: 'If you have a booking that is scheduled or in progress in your current city, finish or cancel it first. Your open bids in the old city are withdrawn when you move.',
+    },
+    {
+      q: 'How is my rating worked out?',
+      a: 'It is the average of all the stars customers have given you, shown to one decimal place.',
+    },
+  ],
+  account: [
+    {
+      q: 'Can one account hire and work?',
+      a: 'Yes. Every account can hire. Turn on worker mode to work as well, then use the Hire / Work switch at the top to move between the two.',
+    },
+    {
+      q: 'Who can see my phone number?',
+      a: 'Only the other person on a booking with you. It is never shown on your public profile or in search.',
+    },
+    {
+      q: 'I reported a problem. When will I hear back?',
+      a: 'You get a notification when the team starts on your request, replies or marks it resolved. Your requests and their replies are also listed on this page.',
+    },
+  ],
+}

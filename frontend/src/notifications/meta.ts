@@ -5,6 +5,8 @@ import {
   CalendarX,
   CircleCheck,
   CircleX,
+  LifeBuoy,
+  MessageCircleReply,
   HandCoins,
   PlayCircle,
   Send,
@@ -42,6 +44,9 @@ export const NOTIFICATION_ICONS: Record<string, LucideIcon> = {
   BOOKING_COMPLETED: ThumbsUp,
   BOOKING_CANCELLED: CalendarX,
   REVIEW_POSTED: Star,
+  SUPPORT_REPLY: MessageCircleReply,
+  SUPPORT_IN_PROGRESS: LifeBuoy,
+  SUPPORT_RESOLVED: CircleCheck,
 }
 
 
@@ -57,6 +62,8 @@ export function linkFor(n: Notification, myId: number): string | null {
       return '/bids'
     case 'REVIEW':
       return `/workers/${myId}`
+    case 'TICKET':
+      return `/help/requests/${n.ref_id}`
     default:
       return null
   }

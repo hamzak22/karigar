@@ -1,4 +1,4 @@
-import { ChevronRight, LogOut, MapPin, Wrench } from 'lucide-react'
+import { ChevronRight, LifeBuoy, LogOut, MapPin, Wrench, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth'
@@ -91,6 +91,22 @@ function CityForm() {
   )
 }
 
+/** A whole-card link to another screen, with an icon and a chevron. */
+function LinkRow({ to, icon: Icon, label }: { to: string; icon: LucideIcon; label: string }) {
+  return (
+    <Link
+      to={to}
+      className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-4 outline-none transition-colors duration-150 hover:bg-page focus-visible:ring-3 focus-visible:ring-accent/35 sm:p-5"
+    >
+      <span className="grid size-10 place-items-center rounded-full bg-accent-soft text-accent">
+        <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="flex-1 text-control font-semibold group-hover:text-accent">{label}</span>
+      <ChevronRight size={20} strokeWidth={2} aria-hidden="true" className="text-fg-3" />
+    </Link>
+  )
+}
+
 function WorkerMode() {
   const { user, enableWorker, setSide } = useAuth()
   const navigate = useNavigate()
@@ -99,18 +115,7 @@ function WorkerMode() {
   const [error, setError] = useState<string | null>(null)
 
   if (user?.is_worker) {
-    return (
-      <Link
-        to="/profile"
-        className="group flex items-center gap-3 rounded-2xl border border-line bg-card p-4 outline-none transition-colors duration-150 hover:bg-page focus-visible:ring-3 focus-visible:ring-accent/35 sm:p-5"
-      >
-        <span className="grid size-10 place-items-center rounded-full bg-accent-soft text-accent">
-          <Wrench size={20} strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        <span className="flex-1 text-control font-semibold group-hover:text-accent">Worker profile</span>
-        <ChevronRight size={20} strokeWidth={2} aria-hidden="true" className="text-fg-3" />
-      </Link>
-    )
+    return <LinkRow to="/profile" icon={Wrench} label="Worker profile" />
   }
 
   async function turnOn() {
@@ -177,6 +182,10 @@ export default function Account() {
 
       <Section title="Worker mode">
         <WorkerMode />
+      </Section>
+
+      <Section title="Help">
+        <LinkRow to="/help" icon={LifeBuoy} label="Help & support" />
       </Section>
 
       <div className="mt-10">

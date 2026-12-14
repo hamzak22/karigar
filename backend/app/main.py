@@ -21,6 +21,7 @@ from app.routers import (
     jobs,
     notifications,
     saved_jobs,
+    support,
     workers,
 )
 from app.schemas.common import ErrorBody
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(bookings.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     app.include_router(notifications.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     app.include_router(saved_jobs.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
+    app.include_router(support.router, prefix=API_PREFIX, responses=_ERROR_RESPONSES)
     return app
 
 

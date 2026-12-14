@@ -18,6 +18,12 @@ BOOKING_COMPLETED: Final = "BOOKING_COMPLETED"
 BOOKING_CANCELLED: Final = "BOOKING_CANCELLED"
 REVIEW_POSTED: Final = "REVIEW_POSTED"
 BID_WITHDRAWN: Final = "BID_WITHDRAWN"
+# Support requests (ref TICKET). Written by the trigger `support_tickets_notify` in
+# migrations/004_support_notifications.sql, because the team edits tickets in the Supabase
+# dashboard where no app code runs. The wording lives there; keep it in step with this list.
+SUPPORT_REPLY: Final = "SUPPORT_REPLY"
+SUPPORT_IN_PROGRESS: Final = "SUPPORT_IN_PROGRESS"
+SUPPORT_RESOLVED: Final = "SUPPORT_RESOLVED"
 
 
 # --- To customers -------------------------------------------------------------------------------

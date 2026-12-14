@@ -5,7 +5,7 @@ from typing import Literal
 
 from app.core.db import Conn
 
-RefType = Literal["JOB", "BID", "BOOKING", "REVIEW"]
+RefType = Literal["JOB", "BID", "BOOKING", "REVIEW", "TICKET"]
 
 
 def _fit(message: str) -> str:

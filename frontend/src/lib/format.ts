@@ -1,4 +1,4 @@
-import type { Availability, BidStatus, BookingStatus, FeeType, JobStatus } from './types'
+import type { Availability, BidStatus, BookingStatus, FeeType, JobStatus, SupportTopic, TicketStatus } from './types'
 
 const number = new Intl.NumberFormat('en-PK')
 
@@ -62,6 +62,22 @@ export const BOOKING_STATUS: Record<BookingStatus, [string, Tone]> = {
   IN_PROGRESS: ['In progress', 'active'],
   COMPLETED: ['Completed', 'done'],
   CANCELLED: ['Cancelled', 'off'],
+}
+
+export const TICKET_STATUS: Record<TicketStatus, [string, Tone]> = {
+  OPEN: ['Received', 'wait'],
+  IN_PROGRESS: ['In progress', 'active'],
+  RESOLVED: ['Resolved', 'done'],
+}
+
+export const SUPPORT_TOPICS: Record<SupportTopic, string> = {
+  BOOKING: 'A booking',
+  JOB: 'A job or bid',
+  PAYMENT: 'Price or payment',
+  SAFETY: 'Safety or behaviour',
+  ACCOUNT: 'My account',
+  APP_PROBLEM: 'Something isn’t working',
+  OTHER: 'Something else',
 }
 
 export const AVAILABILITY: Record<Availability, string> = {
