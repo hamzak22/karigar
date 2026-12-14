@@ -4,34 +4,36 @@ import { useAuth } from '../auth/useAuth'
 import {
   Avatar,
   Badge,
-  CategoryIcon,
+  CategoryPill,
   EmptyState,
   ErrorState,
   ListSkeleton,
   PageHeader,
-  Pill,
   Row,
   RowList,
   RowTitle,
   ShowMore,
   Tabs,
 } from '../components/ui'
+import { both, L, type Label } from '../i18n/labels'
 import { api } from '../lib/api'
-import { ago, BOOKING_STATUS, money } from '../lib/format'
+import { ago, BOOKING_LABEL, BOOKING_STATUS, money } from '../lib/format'
 import { usePaged } from '../lib/hooks'
 import type { BookingStatus } from '../lib/types'
 
-const TABS: { value: BookingStatus | ''; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'SCHEDULED', label: 'Scheduled' },
-  { value: 'IN_PROGRESS', label: 'In progress' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+const TABS: { value: BookingStatus | ''; label: Label }[] = [
+  { value: '', label: L.all },
+  { value: 'SCHEDULED', label: L.scheduled },
+  { value: 'IN_PROGRESS', label: L.inProgress },
+  { value: 'COMPLETED', label: L.completed },
+  { value: 'CANCELLED', label: L.cancelled },
 ]
 
 export default function Bookings() {
   // Each side sees its own bookings: the ones you hired for, or the ones you work on.
   const { side } = useAuth()
+  // Roman Urdu only when working.
+  const text = (label: Label) => (side === 'WORKER' ? both(label) : label.en)
   const [params, setParams] = useSearchParams()
   const status = (params.get('status') ?? '') as BookingStatus | ''
   const bookings = usePaged((page) => api.bookings(page, side, status || undefined), [side, status])
@@ -44,8 +46,8 @@ export default function Bookings() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Bookings" />
-      <Tabs label="Status" options={TABS} value={status} onChange={pick} />
+      <PageHeader title={L.bookingsTitle.en} ur={side === 'WORKER' ? L.bookingsTitle.ur : undefined} />
+      <Tabs label="Status" options={TABS.map((t) => ({ value: t.value, label: text(t.label) }))} value={status} onChange={pick} />
 
       {bookings.loading ? (
         <ListSkeleton />
@@ -54,26 +56,26 @@ export default function Bookings() {
       ) : bookings.items.length === 0 ? (
         <EmptyState
           icon={CalendarCheck}
-          title={status ? 'Nothing here' : 'No bookings yet'}
+          title={text(status ? L.nothingHere : L.noBookings)}
           body={
             status
               ? undefined
               : side === 'CUSTOMER'
                 ? 'Accept a bid on one of your jobs to book a worker'
-                : 'When a customer accepts your bid, the booking shows up here'
+                : both(L.noBookingsBody)
           }
         />
       ) : (
         <>
           <RowList>
             {bookings.items.map((b) => {
-              const [label, tone] = BOOKING_STATUS[b.status]
+              const [, tone] = BOOKING_STATUS[b.status]
               const other = b.my_role === 'CUSTOMER' ? b.worker : b.customer
               return (
                 <Row key={b.booking_id} to={`/bookings/${b.booking_id}`}>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-caption text-fg-3">Booked {ago(b.created_at)}</p>
-                    {b.can_review ? <Badge tone="wait">Leave a review</Badge> : <Badge tone={tone}>{label}</Badge>}
+                    {b.can_review ? <Badge tone="wait">Leave a review</Badge> : <Badge tone={tone}>{text(BOOKING_LABEL[b.status])}</Badge>}
                   </div>
                   <div className="mt-1.5">
                     <RowTitle>{b.job.title}</RowTitle>
@@ -87,10 +89,7 @@ export default function Bookings() {
                     <p className="ml-auto text-control font-semibold tabular-nums">{money(b.agreed_price, b.fee_type)}</p>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Pill>
-                      <CategoryIcon iconKey={b.job.category.icon_key} size={15} />
-                      {b.job.category.name_en}
-                    </Pill>
+                    <CategoryPill category={b.job.category} />
                     <span className="inline-flex items-center gap-1 text-caption text-fg-2">
                       <MapPin size={15} strokeWidth={1.75} aria-hidden="true" />
                       {b.job.area}, {b.job.city.name}

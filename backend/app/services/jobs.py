@@ -11,11 +11,13 @@ from app.core.errors import Conflict, Forbidden, NotFound, RuleViolation
 from app.repositories import catalog as catalog_repo
 from app.repositories import jobs as repo
 from app.repositories import notifications as notify
+from app.repositories import users as users_repo
 from app.schemas.auth import CityOut
 from app.schemas.catalog import Category
 from app.schemas.common import Page, PageParams
 from app.schemas.jobs import DeclineIn, JobIn, JobOut, PersonOut
 from app.services import notification_templates as tpl
+from app.services.auth import session_expired
 
 DECLINED_NOTE = "The worker declined this request."
 
@@ -91,6 +93,8 @@ def _page(rows: list[dict], params: PageParams, me: int) -> Page[JobOut]:
 async def create(db: Database, customer_id: int, data: JobIn) -> JobOut:
     """Store the job as OPEN (REQ-JOB-1, 2); a direct request also notifies its target."""
     async with db.transaction() as conn:
+        if not await users_repo.hold_active(conn, customer_id):
+            raise session_expired()
         if not await catalog_repo.existing_category_ids(conn, [data.category_id]):
             raise RuleViolation(
                 "UNKNOWN_CATEGORY",

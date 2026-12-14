@@ -1,6 +1,8 @@
 import { Bookmark, BookmarkCheck } from 'lucide-react'
 import { useState } from 'react'
+import { L } from '../i18n/labels'
 import { api, errorMessage } from '../lib/api'
+import { Bilingual } from './Bilingual'
 import { Button } from './ui'
 import { useToast } from './Toast'
 
@@ -40,7 +42,7 @@ export function SaveButton({ jobId, saved: initial, onChange, look = 'icon' }: P
   if (look === 'full') {
     return (
       <Button variant="secondary" className="w-full" icon={Icon} disabled={busy} aria-pressed={saved} onClick={toggle}>
-        {saved ? 'Saved' : 'Save for later'}
+        <Bilingual label={saved ? L.saved : L.saveForLater} />
       </Button>
     )
   }

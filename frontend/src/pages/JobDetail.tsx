@@ -2,8 +2,9 @@ import { ArrowRight, CircleCheck, Clock, Send, Users, X } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/useAuth'
+import { Bilingual } from '../components/Bilingual'
 import { FieldError, FormAlert, TextAreaField, TextField } from '../components/form'
-import { ConfirmModal } from '../components/Modal'
+import { ConfirmModal, Modal } from '../components/Modal'
 import { SaveButton } from '../components/SaveButton'
 import { useToast } from '../components/Toast'
 import {
@@ -12,7 +13,7 @@ import {
   Button,
   buttonClass,
   Card,
-  CategoryIcon,
+  CategoryPill,
   Chips,
   DetailLayout,
   EmptyState,
@@ -20,7 +21,6 @@ import {
   Facts,
   ListSkeleton,
   PageHeader,
-  Pill,
   Section,
   Segmented,
   ShowMore,
@@ -28,9 +28,11 @@ import {
   Stars,
   textLink,
 } from '../components/ui'
+import { both, L, type Label } from '../i18n/labels'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { ago, AVAILABILITY, BID_STATUS, eta, ETA_OPTIONS, JOB_STATUS, money, plural } from '../lib/format'
 import { usePaged, useResource } from '../lib/hooks'
+import { markSafetySeen, safetySeen } from '../lib/safety'
 import type { Bid, BidSort, FeeType, Job } from '../lib/types'
 
 // Codes that mean the page is out of date: reload it so the user sees why.
@@ -98,12 +100,34 @@ function BidCard({ bid, canAccept, onAccept }: { bid: Bid; canAccept: boolean; o
   )
 }
 
+/** Shown once, before a customer's first booking (NFR-SAF-3, BR-14). */
+function SafetyNotice({ open, onClose, onAgree }: { open: boolean; onClose: () => void; onAgree: () => void }) {
+  return (
+    <Modal open={open} onClose={onClose} title="Before your first booking">
+      <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-control text-fg-2">
+        <li>Karigar does not check workers’ IDs.</li>
+        <li>The work is not insured by Karigar.</li>
+        <li>Have someone else with you while the worker is there.</li>
+      </ul>
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="ghost" onClick={onClose}>
+          Not now
+        </Button>
+        <Button onClick={onAgree}>I understand</Button>
+      </div>
+    </Modal>
+  )
+}
+
 function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
   const navigate = useNavigate()
   const toast = useToast()
   const [sort, setSort] = useState<BidSort>('price')
   const bids = usePaged((page) => api.jobBids(job.job_id, sort, page), [job.job_id, sort, job.status])
+  const { user } = useAuth()
   const [chosen, setChosen] = useState<Bid | null>(null)
+  // The bid waiting behind the safety notice.
+  const [held, setHeld] = useState<Bid | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -151,7 +175,8 @@ function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
                 canAccept={open}
                 onAccept={() => {
                   setError(null)
-                  setChosen(b)
+                  if (user && !safetySeen(user.user_id)) setHeld(b)
+                  else setChosen(b)
                 }}
               />
             ))}
@@ -160,6 +185,15 @@ function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
         </>
       )}
 
+      <SafetyNotice
+        open={held !== null}
+        onClose={() => setHeld(null)}
+        onAgree={() => {
+          if (user) markSafetySeen(user.user_id)
+          setChosen(held)
+          setHeld(null)
+        }}
+      />
       <ConfirmModal
         open={chosen !== null}
         onClose={() => setChosen(null)}
@@ -193,8 +227,8 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
     setFormError(null)
     const n = Number(amount)
     const found: Partial<Record<BidField, string>> = {
-      amount: !amount ? 'Enter your price' : n < 1 || n > 10_000_000 ? 'Enter Rs 1 to 10,000,000' : undefined,
-      eta_minutes: etaMin === null ? 'Choose when you can come' : undefined,
+      amount: !amount ? both(L.errPrice) : n < 1 || n > 10_000_000 ? both(L.errPriceRange) : undefined,
+      eta_minutes: etaMin === null ? both(L.errArrival) : undefined,
       note: note.trim().length > 200 ? 'At most 200 characters' : undefined,
     }
     setErrors(found)
@@ -208,7 +242,7 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
         eta_minutes: etaMin!,
         ...(note.trim() ? { note: note.trim() } : {}),
       })
-      toast('Bid sent')
+      toast(both(L.bidSent))
       onSent()
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) {
@@ -234,7 +268,7 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
       {formError && <FormAlert>{formError}</FormAlert>}
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField
-          label="Your price"
+          label={<Bilingual label={L.yourPrice} />}
           required
           prefix="Rs"
           inputMode="numeric"
@@ -245,14 +279,16 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
           className="tabular-nums"
         />
         <div>
-          <p className="mb-2 text-control font-semibold">Fee</p>
+          <p className="mb-2 text-control font-semibold">
+            <Bilingual label={L.fee} />
+          </p>
           <Segmented
             label="Fee"
             value={fee}
             onChange={setFee}
             options={[
-              { value: 'FLAT', label: 'Whole job' },
-              { value: 'HOURLY', label: 'Per hour' },
+              { value: 'FLAT', label: <Bilingual label={L.wholeJob} stacked /> },
+              { value: 'HOURLY', label: <Bilingual label={L.perHour} stacked /> },
             ]}
           />
           {errors.fee_type && <FieldError>{errors.fee_type}</FieldError>}
@@ -261,7 +297,8 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
 
       <div>
         <p className="mb-2 text-control font-semibold">
-          Can come in<span aria-hidden="true" className="ml-0.5 text-accent">*</span>
+          <Bilingual label={L.canComeIn} />
+          <span aria-hidden="true" className="ml-0.5 text-accent">*</span>
         </p>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {ETA_OPTIONS.map((m) => {
@@ -292,8 +329,8 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
       </div>
 
       <TextAreaField
-        label="Note"
-        placeholder="Optional"
+        label={<Bilingual label={L.note} />}
+        placeholder={both(L.optional)}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         error={errors.note}
@@ -303,7 +340,7 @@ function BidForm({ job, onSent, onStale }: { job: Job; onSent: () => void; onSta
 
       <div>
         <Button type="submit" icon={Send} busy={busy} className="w-full sm:w-auto sm:min-w-44">
-          Send bid
+          <Bilingual label={L.submitBid} />
         </Button>
       </div>
     </form>
@@ -324,7 +361,7 @@ function DeclineButton({ job, onDone }: { job: Job; onDone: (j: Job) => void }) 
     try {
       onDone(await api.declineJob(job.job_id, note.trim() || undefined))
       setOpen(false)
-      toast('Request declined')
+      toast(both(L.declined))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -335,21 +372,22 @@ function DeclineButton({ job, onDone }: { job: Job; onDone: (j: Job) => void }) 
   return (
     <>
       <Button variant="danger" icon={X} onClick={() => setOpen(true)} className="w-full">
-        Decline request
+        <Bilingual label={L.decline} />
       </Button>
       <ConfirmModal
         open={open}
         onClose={() => setOpen(false)}
-        title="Decline this request?"
-        confirmLabel="Decline"
+        title={both(L.declineTitle)}
+        confirmLabel={both(L.decline)}
+        cancelLabel={both(L.notNow)}
         danger
         busy={busy}
         error={error}
         onConfirm={decline}
       >
         <TextAreaField
-          label="Reason"
-          placeholder="Optional"
+          label={<Bilingual label={L.reason} />}
+          placeholder={both(L.optional)}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={200}
@@ -395,8 +433,12 @@ export default function JobDetail() {
     }
   }
 
-  const facts: [string, ReactNode, 'wide'?][] = [['Location', `${j.area}, ${j.city.name}`]]
-  if (j.address_detail) facts.push(['Address', j.address_detail])
+  // Roman Urdu for workers; the owner of the job sees the same page in English.
+  const worker = !j.is_owner
+  const text = (l: Label) => (worker ? both(l) : l.en)
+
+  const facts: [string, ReactNode, 'wide'?][] = [[text(L.location), `${j.area}, ${j.city.name}`]]
+  if (j.address_detail) facts.push([text(L.address), j.address_detail])
   if (j.is_owner && j.target_worker) {
     facts.push([
       'Sent to',
@@ -407,16 +449,14 @@ export default function JobDetail() {
   }
   if (!j.is_owner) facts.push(['Customer', j.customer.full_name])
 
-  const worker = !j.is_owner
-
   const side = (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-3">
         <Badge tone={tone}>{label}</Badge>
         <span className="text-caption text-fg-3">Posted {ago(j.created_at)}</span>
       </div>
-      <p className="mt-4 text-caption text-fg-3">Budget</p>
-      <p className="text-2xl font-semibold tabular-nums">{j.budget !== null ? money(j.budget) : 'Open to offers'}</p>
+      <p className="mt-4 text-caption text-fg-3">{text(L.budget)}</p>
+      <p className="text-2xl font-semibold tabular-nums">{j.budget !== null ? money(j.budget) : text(L.openToOffers)}</p>
       {j.is_owner && open && j.bid_count !== null && (
         <p className="mt-1 text-sm font-semibold text-accent-ink">{j.bid_count ? plural(j.bid_count, 'bid') : 'No bids yet'}</p>
       )}
@@ -424,24 +464,26 @@ export default function JobDetail() {
       <div className="mt-5 flex flex-col gap-2">
         {j.booking_id && (
           <Link to={`/bookings/${j.booking_id}`} className={buttonClass('primary', 'md', 'w-full')}>
-            View booking
+            {text(L.viewBooking)}
             <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
           </Link>
         )}
         {worker && open && !j.has_bid && (
           <a href="#bid" className={buttonClass('primary', 'md', 'w-full lg:hidden')}>
-            Send a bid
+            <Bilingual label={L.sendBid} />
           </a>
         )}
         {worker && open && j.has_bid && (
           <div className="rounded-xl bg-positive-bg px-4 py-3">
             <p className="flex items-center gap-2 text-control font-semibold text-positive-ink">
               <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />
-              Bid sent
+              <Bilingual label={L.bidSent} />
             </p>
-            <p className="mt-0.5 text-sm text-fg-2">You’ll hear back if it’s accepted</p>
+            <p className="mt-0.5 text-sm text-fg-2">
+              <Bilingual label={L.willHear} stacked />
+            </p>
             <Link to="/bids" className={`${textLink} mt-2 inline-block text-sm`}>
-              My bids
+              <Bilingual label={L.bidsTitle} />
             </Link>
           </div>
         )}
@@ -482,14 +524,11 @@ export default function JobDetail() {
 
       <Card className="p-5 sm:p-6">
         <div className="flex flex-wrap gap-2">
-          <Pill>
-            <CategoryIcon iconKey={j.category.icon_key} size={15} />
-            {j.category.name_en}
-          </Pill>
+          <CategoryPill category={j.category} />
           {direct && (
             <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-info-bg px-3 text-caption font-semibold text-info">
               <Send size={14} strokeWidth={2} aria-hidden="true" />
-              {iAmTarget ? 'Sent to you' : 'Direct request'}
+              {iAmTarget ? both(L.sentToYou) : 'Direct request'}
             </span>
           )}
         </div>
@@ -503,7 +542,9 @@ export default function JobDetail() {
 
       {worker && open && !j.has_bid && (
         <section id="bid" className="mt-8 scroll-mt-24">
-          <h2 className="mb-3 text-lg font-semibold">Send a bid</h2>
+          <h2 className="mb-3 text-lg font-semibold">
+            <Bilingual label={L.sendBid} />
+          </h2>
           <Card className="p-5 sm:p-6">
             <BidForm job={j} onSent={() => job.set({ ...j, has_bid: true })} onStale={job.reload} />
           </Card>

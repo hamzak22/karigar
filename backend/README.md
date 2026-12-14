@@ -42,6 +42,37 @@ Plain SQL files in `migrations/` in [dbmate](https://github.com/amacneil/dbmate)
 Rules: never edit an applied migration; add a new numbered file. Keep migrations additive
 (new columns nullable or with a default) so the running API survives a deploy.
 
+## Demo data
+
+```bash
+uv run python -m seeds.demo            # 2 customers, 10 workers, jobs and bookings in every status
+uv run python -m seeds.demo --reset    # delete the demo accounts' data and add it again
+```
+
+Sign in with the password `karigar123` (set `DEMO_PASSWORD` when seeding to use another):
+
+| Account | Shows |
+| --- | --- |
+| `ayesha.demo@example.com` | Customer, Islamabad: a job with two bids, a booking to review |
+| `omar.demo@example.com` | Customer, Lahore: a booking in progress, a cancelled one |
+| `bilal.demo@example.com` | Plumber, Islamabad: reviews, a direct request to answer |
+| `waseem.demo@example.com` | Plumber and painter, Lahore: a saved job, no bid on it yet |
+
+The other workers are listed in `seeds/demo.py`. `--reset` never touches real accounts: if one has
+dealings with a demo account, it stops and deletes nothing.
+
+## Deleting an account
+
+On request, the team makes the account anonymous (TBD-6). Finished bookings and reviews stay.
+
+```bash
+uv run python scripts/delete_account.py someone@example.com             # shows what would happen
+uv run python scripts/delete_account.py someone@example.com --confirm   # cannot be undone
+```
+
+It uses `DATABASE_URL` and prints which database that is. First make sure the request comes from the
+owner, for example through Help & support. An account with an active booking is refused.
+
 ## Tests and checks
 
 ```bash
@@ -52,6 +83,21 @@ TEST_DATABASE_URL=postgresql://... uv run pytest --cov=app   # + schema tests (w
 
 Test names start with the requirement they prove (`test_req_bid_3_...`) for the D7
 traceability matrix.
+
+Load test (50 users, NFR-PERF-5), against a server with the demo data:
+
+```bash
+uv run python scripts/e2e_server.py --demo      # wipes TEST_DATABASE_URL; serves on port 8001
+uv run --group load locust -f tests/load/locustfile.py --headless -u 50 -r 5 -t 2m -H http://127.0.0.1:8001
+```
+
+It posts jobs and bids as the demo accounts; after running it against a real deployment, clear
+them with `python -m seeds.demo --reset`.
+
+Traceability matrix: run pytest with `--junitxml=test-results/pytest.xml` and both frontend suites,
+then `uv run python scripts/traceability.py` writes `docs/traceability.md`.
+
+After changing an endpoint, `uv run python scripts/export_openapi.py` updates `docs/openapi.json`.
 
 ## Production (Render)
 

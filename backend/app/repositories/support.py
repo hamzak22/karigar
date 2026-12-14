@@ -6,10 +6,15 @@ from app.core.db import Conn
 _COLUMNS = "ticket_id, topic, subject, message, booking_id, status, reply, created_at, updated_at"
 
 
-async def lock_user(conn: Conn, user_id: int) -> None:
+async def lock_user(conn: Conn, user_id: int) -> bool:
     """Serialise one user's ticket creation, so the open-ticket cap cannot be raced.
-    NO KEY UPDATE does not block foreign-key checks against the user row."""
-    await conn.execute("SELECT 1 FROM users WHERE user_id = %s FOR NO KEY UPDATE", (user_id,))
+    NO KEY UPDATE does not block foreign-key checks against the user row. False if the account
+    has been deleted."""
+    cur = await conn.execute(
+        "SELECT 1 FROM users WHERE user_id = %s AND deleted_at IS NULL FOR NO KEY UPDATE",
+        (user_id,),
+    )
+    return await cur.fetchone() is not None
 
 
 async def count_unresolved(conn: Conn, user_id: int) -> int:

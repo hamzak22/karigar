@@ -17,6 +17,7 @@ from app.core.errors import Conflict, NotFound
 from app.repositories import support as repo
 from app.schemas.common import Page, PageParams
 from app.schemas.support import TicketIn, TicketOut
+from app.services.auth import session_expired
 from app.services.bookings import booking_not_found
 
 MAX_UNRESOLVED: Final = 5
@@ -24,7 +25,8 @@ MAX_UNRESOLVED: Final = 5
 
 async def create(db: Database, user_id: int, data: TicketIn) -> TicketOut:
     async with db.transaction() as conn:
-        await repo.lock_user(conn, user_id)
+        if not await repo.lock_user(conn, user_id):
+            raise session_expired()
         if data.booking_id is not None and not await repo.booking_party(
             conn, data.booking_id, user_id
         ):

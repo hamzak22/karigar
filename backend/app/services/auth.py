@@ -30,7 +30,7 @@ def _invalid_credentials() -> Unauthenticated:
     )
 
 
-def _session_expired() -> Unauthenticated:
+def session_expired() -> Unauthenticated:
     return Unauthenticated("SESSION_EXPIRED", "Your session has ended. Please log in again.")
 
 
@@ -124,7 +124,7 @@ async def current_user_profile(db: Database, user_id: int) -> UserOut:
     async with db.connection() as conn:
         row = await users_repo.get_by_id(conn, user_id)
     if row is None:  # account removed after the token was issued
-        raise _session_expired()
+        raise session_expired()
     return _user_out(row)
 
 
@@ -140,7 +140,7 @@ async def update_account(db: Database, user_id: int, data: AccountUpdateIn) -> U
         is_worker = await workers_repo.lock_profile(conn, user_id)
         current = await users_repo.get_city(conn, user_id)
         if current is None:
-            raise _session_expired()
+            raise session_expired()
         if current["city_id"] != data.city_id:
             if not await catalog_repo.city_exists(conn, data.city_id):
                 raise RuleViolation(
@@ -166,7 +166,7 @@ async def enable_worker_mode(db: Database, settings: Settings, user_id: int) -> 
     """
     async with db.transaction() as conn:
         if await users_repo.get_by_id(conn, user_id) is None:
-            raise _session_expired()
+            raise session_expired()
         await users_repo.insert_worker_profile(conn, user_id)  # no-op if already a worker
         row = await users_repo.get_by_id(conn, user_id)
 

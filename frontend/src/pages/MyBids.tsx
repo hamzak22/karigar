@@ -3,35 +3,35 @@ import { Link, useSearchParams } from 'react-router'
 import {
   Badge,
   buttonClass,
-  CategoryIcon,
+  CategoryPill,
   EmptyState,
   ErrorState,
   ListSkeleton,
   PageHeader,
-  Pill,
   Row,
   RowList,
   RowTitle,
   ShowMore,
   Tabs,
 } from '../components/ui'
+import { both, L, type Label } from '../i18n/labels'
 import { api } from '../lib/api'
-import { ago, BID_STATUS, eta, money } from '../lib/format'
+import { ago, BID_LABEL, BID_STATUS, eta, money } from '../lib/format'
 import { usePaged } from '../lib/hooks'
 import type { BidStatus } from '../lib/types'
 
 const TABS: { value: BidStatus | ''; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'ACCEPTED', label: 'Accepted' },
-  { value: 'REJECTED', label: 'Not chosen' },
+  { value: '', label: both(L.all) },
+  { value: 'PENDING', label: both(L.pending) },
+  { value: 'ACCEPTED', label: both(L.accepted) },
+  { value: 'REJECTED', label: both(L.notChosen) },
 ]
 
-const EMPTY: Record<BidStatus | '', string> = {
-  '': 'No bids yet',
-  PENDING: 'No pending bids',
-  ACCEPTED: 'No accepted bids yet',
-  REJECTED: 'Nothing here',
+const EMPTY: Record<BidStatus | '', Label> = {
+  '': L.noBids,
+  PENDING: L.noPending,
+  ACCEPTED: L.noAccepted,
+  REJECTED: L.nothingHere,
 }
 
 export default function MyBids() {
@@ -47,7 +47,7 @@ export default function MyBids() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="My bids" />
+      <PageHeader title={L.bidsTitle.en} ur={L.bidsTitle.ur} />
       <Tabs label="Status" options={TABS} value={status} onChange={pick} />
 
       {bids.loading ? (
@@ -57,11 +57,11 @@ export default function MyBids() {
       ) : bids.items.length === 0 ? (
         <EmptyState
           icon={HandCoins}
-          title={EMPTY[status]}
+          title={both(EMPTY[status])}
           action={
             !status && (
               <Link to="/feed" className={buttonClass('primary')}>
-                Find work
+                {both(L.feedTitle)}
               </Link>
             )
           }
@@ -70,19 +70,19 @@ export default function MyBids() {
         <>
           <RowList>
             {bids.items.map((b) => {
-              const [label, tone] = BID_STATUS[b.status]
+              const [, tone] = BID_STATUS[b.status]
               const jobGone = b.status === 'PENDING' && b.job.status === 'CANCELLED'
               return (
                 <Row key={b.bid_id} to={b.booking_id ? `/bookings/${b.booking_id}` : `/jobs/${b.job.job_id}`}>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-caption text-fg-3">Sent {ago(b.created_at)}</p>
-                    <Badge tone={jobGone ? 'off' : tone}>{jobGone ? 'Job cancelled' : label}</Badge>
+                    <Badge tone={jobGone ? 'off' : tone}>{both(jobGone ? L.jobCancelled : BID_LABEL[b.status])}</Badge>
                   </div>
                   <div className="mt-1.5">
                     <RowTitle>{b.job.title}</RowTitle>
                   </div>
                   <p className="mt-1.5 text-sm text-fg-2">
-                    Your bid:{' '}
+                    {both(L.yourBid)}:{' '}
                     <span className="font-semibold text-fg tabular-nums">{money(b.amount, b.fee_type)}</span>
                     <span className="ml-3 inline-flex items-center gap-1">
                       <Clock size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -90,15 +90,12 @@ export default function MyBids() {
                     </span>
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Pill>
-                      <CategoryIcon iconKey={b.job.category.icon_key} size={15} />
-                      {b.job.category.name_en}
-                    </Pill>
+                    <CategoryPill category={b.job.category} />
                     <span className="inline-flex items-center gap-1 text-caption text-fg-2">
                       <MapPin size={15} strokeWidth={1.75} aria-hidden="true" />
                       {b.job.area}, {b.job.city.name}
                     </span>
-                    {b.booking_id && <span className="text-caption font-semibold text-accent">View booking</span>}
+                    {b.booking_id && <span className="text-caption font-semibold text-accent">{both(L.viewBooking)}</span>}
                   </div>
                 </Row>
               )

@@ -28,3 +28,6 @@ pgdata/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Test results
+test-results/

@@ -30,7 +30,7 @@ export const linkClass =
 
 interface FieldShellProps {
   id: string
-  label: string
+  label: ReactNode
   required?: boolean
   hint?: string
   error?: string
@@ -89,7 +89,7 @@ function LeadingIcon({ icon: Icon }: { icon?: LucideIcon }) {
 }
 
 type FieldProps = {
-  label: string
+  label: ReactNode
   hint?: string
   error?: string
   /** A lucide icon shown at the start of the control. */
@@ -148,13 +148,13 @@ export function PasswordField({ label, hint, error, icon, prefix: _prefix, requi
           className={`${control} ${borderFor(error)} ${padding(icon)} pr-12`}
           {...rest}
         />
-        {/* 6 px from the control's edge, so its radius is 8 - 6 = 2, rounded up to the 4 px floor */}
+        {/* 2 px from the control's edge, so its radius is 8 - 2 = 6 */}
         <button
           type="button"
           onClick={() => setShown((s) => !s)}
           aria-label={shown ? 'Hide password' : 'Show password'}
           aria-controls={id}
-          className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded text-fg-3 outline-none transition-colors duration-150 hover:bg-raised hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-accent"
+          className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-md text-fg-3 outline-none transition-colors duration-150 hover:bg-raised hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Toggle size={16} strokeWidth={1.5} aria-hidden="true" />
         </button>

@@ -1,25 +1,27 @@
 import { Inbox, Wrench } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/useAuth'
+import { Bilingual } from '../components/Bilingual'
 import { JobRow } from '../components/JobCard'
 import {
   Avatar,
   buttonClass,
   Card,
   CategoryIcon,
+  CategoryPill,
   Chips,
   EmptyState,
   ErrorState,
   ListSkeleton,
   PageHeader,
-  Pill,
   RowList,
   ShowMore,
   Stars,
   textLink,
 } from '../components/ui'
+import { both, L } from '../i18n/labels'
 import { api } from '../lib/api'
-import { AVAILABILITY } from '../lib/format'
+import { AVAILABILITY_LABEL } from '../lib/format'
 import { usePaged, useResource } from '../lib/hooks'
 import type { WorkerProfile } from '../lib/types'
 
@@ -31,7 +33,7 @@ function ProfileCard({ p }: { p: WorkerProfile }) {
         <Avatar name={p.full_name} size="lg" availability={p.availability} />
         <p className="mt-3 text-lg font-semibold">{p.full_name}</p>
         <p className="text-sm text-fg-2">
-          {AVAILABILITY[p.availability]} · {p.city.name}
+          {both(AVAILABILITY_LABEL[p.availability])} · {p.city.name}
         </p>
         <div className="mt-2 text-sm">
           <Stars rating={p.avg_rating} count={p.rating_count} />
@@ -39,19 +41,16 @@ function ProfileCard({ p }: { p: WorkerProfile }) {
       </div>
       {p.skills.length > 0 && (
         <div className="mt-5 border-t border-line pt-4">
-          <p className="mb-2 text-caption font-semibold text-fg-2">Your trades</p>
+          <p className="mb-2 text-caption font-semibold text-fg-2"><Bilingual label={L.yourTrades} /></p>
           <div className="flex flex-wrap gap-2">
             {p.skills.map((s) => (
-              <Pill key={s.category.category_id}>
-                <CategoryIcon iconKey={s.category.icon_key} size={15} />
-                {s.category.name_en}
-              </Pill>
+              <CategoryPill key={s.category.category_id} category={s.category} />
             ))}
           </div>
         </div>
       )}
       <Link to="/profile" className={buttonClass('secondary', 'sm', 'mt-5 w-full')}>
-        Edit profile
+        <Bilingual label={L.editProfile} />
       </Link>
     </Card>
   )
@@ -79,13 +78,15 @@ export default function Feed() {
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
       <div className="min-w-0">
-        <PageHeader title="Find work" meta={user && `Open jobs in ${user.city.name} that match your trades`} />
+        <PageHeader title={L.feedTitle.en} ur={L.feedTitle.ur} meta={user && `Open jobs in ${user.city.name} that match your trades`} />
 
         {p?.availability === 'OFFLINE' && skills.length > 0 && (
           <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-warning/25 bg-warning-bg px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium text-warning">You’re offline, so customers can’t send you direct requests</p>
+            <p className="text-sm font-medium text-warning">
+              <Bilingual label={L.offline} stacked />
+            </p>
             <Link to="/profile" className={`${textLink} shrink-0 text-sm`}>
-              Change
+              <Bilingual label={L.change} />
             </Link>
           </div>
         )}
@@ -97,13 +98,13 @@ export default function Feed() {
               value={categoryId}
               onChange={pick}
               options={[
-                { value: 0, label: 'All trades' },
+                { value: 0, label: both(L.allTrades) },
                 ...skills.map((s) => ({
                   value: s.category.category_id,
                   label: (
                     <>
                       <CategoryIcon iconKey={s.category.icon_key} size={16} />
-                      {s.category.name_en}
+                      {s.category.name_en} · {s.category.name_roman_urdu}
                     </>
                   ),
                 })),
@@ -120,16 +121,16 @@ export default function Feed() {
           noTrades ? (
             <EmptyState
               icon={Wrench}
-              title="Add your trades to see jobs"
-              body="Jobs show up here for the trades you list on your profile"
+              title={L.noTrades.en}
+              body={L.noTrades.ur}
               action={
                 <Link to="/profile" className={buttonClass('primary')}>
-                  Add trades
+                  <Bilingual label={L.addTrades} />
                 </Link>
               }
             />
           ) : (
-            <EmptyState icon={Inbox} title="No open jobs right now" body="New jobs in your trades will show up here" />
+            <EmptyState icon={Inbox} title={both(L.noJobs)} body={both(L.noJobsBody)} />
           )
         ) : (
           <>

@@ -1,3 +1,4 @@
+import { L, type Label } from '../i18n/labels'
 import type { Availability, BidStatus, BookingStatus, FeeType, JobStatus, SupportTopic, TicketStatus } from './types'
 
 const number = new Intl.NumberFormat('en-PK')
@@ -17,14 +18,23 @@ export function eta(minutes: number) {
   return `${h} ${h === 1 ? 'hour' : 'hours'}`
 }
 
+// Dates are shown in Pakistan time, wherever the device thinks it is.
+const timeZone = 'Asia/Karachi'
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'short' })
-const dateFmt = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'short' })
-const dateYearFmt = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })
+const dateFmt = new Intl.DateTimeFormat('en-PK', { day: 'numeric', month: 'short', timeZone })
+const dateYearFmt = new Intl.DateTimeFormat('en-PK', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone,
+})
+const yearFmt = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone })
 const dateTimeFmt = new Intl.DateTimeFormat('en-PK', {
   day: 'numeric',
   month: 'short',
   hour: 'numeric',
   minute: '2-digit',
+  timeZone,
 })
 
 /** "5 min ago", "3 hr ago", then a date once it is over a week old. */
@@ -36,7 +46,7 @@ export function ago(iso: string) {
   if (abs < 3600) return relative.format(Math.round(s / 60), 'minute')
   if (abs < 86400) return relative.format(Math.round(s / 3600), 'hour')
   if (abs < 7 * 86400) return relative.format(Math.round(s / 86400), 'day')
-  return then.getFullYear() === new Date().getFullYear() ? dateFmt.format(then) : dateYearFmt.format(then)
+  return yearFmt.format(then) === yearFmt.format(new Date()) ? dateFmt.format(then) : dateYearFmt.format(then)
 }
 
 export const when = (iso: string) => dateTimeFmt.format(new Date(iso))
@@ -62,6 +72,26 @@ export const BOOKING_STATUS: Record<BookingStatus, [string, Tone]> = {
   IN_PROGRESS: ['In progress', 'active'],
   COMPLETED: ['Completed', 'done'],
   CANCELLED: ['Cancelled', 'off'],
+}
+
+// The same words with their Roman Urdu, for the worker screens.
+export const BID_LABEL: Record<BidStatus, Label> = {
+  PENDING: L.pending,
+  ACCEPTED: L.accepted,
+  REJECTED: L.notChosen,
+}
+
+export const BOOKING_LABEL: Record<BookingStatus, Label> = {
+  SCHEDULED: L.scheduled,
+  IN_PROGRESS: L.inProgress,
+  COMPLETED: L.completed,
+  CANCELLED: L.cancelled,
+}
+
+export const AVAILABILITY_LABEL: Record<Availability, Label> = {
+  AVAILABLE: L.available,
+  BUSY: L.busy,
+  OFFLINE: L.offlineShort,
 }
 
 export const TICKET_STATUS: Record<TicketStatus, [string, Tone]> = {

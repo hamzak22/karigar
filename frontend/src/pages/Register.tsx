@@ -13,6 +13,7 @@ import {
   SubmitButton,
   TextField,
 } from '../components/form'
+import { both, L } from '../i18n/labels'
 import { api, ApiError } from '../lib/api'
 import type { City, Role } from '../lib/types'
 import {
@@ -56,7 +57,7 @@ const ROLES: { value: Role; title: string; body: string; Icon: LucideIcon }[] = 
   },
   {
     value: 'WORKER',
-    title: 'I do the work',
+    title: both(L.iDoTheWork),
     body: 'See jobs in your trade and city and send your price',
     Icon: Wrench,
   },

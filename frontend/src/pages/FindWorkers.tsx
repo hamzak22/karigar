@@ -6,12 +6,12 @@ import {
   Avatar,
   Button,
   CategoryIcon,
+  CategoryPill,
   Chips,
   EmptyState,
   ErrorState,
   ListSkeleton,
   PageHeader,
-  Pill,
   Row,
   RowList,
   RowTitle,
@@ -72,10 +72,7 @@ function WorkerRow({ w, tradeId }: { w: WorkerSearchItem; tradeId: number }) {
           {w.bio && <p className="mt-2 line-clamp-2 text-control text-fg">{w.bio}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             {skills.map((s) => (
-              <Pill key={s.category.category_id}>
-                <CategoryIcon iconKey={s.category.icon_key} size={15} />
-                {s.category.name_en}
-              </Pill>
+              <CategoryPill key={s.category.category_id} category={s.category} />
             ))}
           </div>
         </div>
@@ -139,7 +136,7 @@ export default function FindWorkers() {
               label: (
                 <>
                   <CategoryIcon iconKey={c.icon_key} size={16} />
-                  {c.name_en}
+                  {c.name_en} · {c.name_roman_urdu}
                 </>
               ),
             })),
@@ -177,7 +174,7 @@ export default function FindWorkers() {
             onChange={(v) => update('rating', v ? String(v) : null)}
             options={RATINGS}
           />
-          <label className="flex h-10 shrink-0 cursor-pointer items-center gap-2.5 text-control font-medium text-fg">
+          <label className="flex h-11 shrink-0 cursor-pointer items-center gap-2.5 text-control font-medium text-fg">
             <input
               type="checkbox"
               checked={availableOnly}

@@ -17,7 +17,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, errorMessage } from '../lib/api'
 import type { Tone } from '../lib/format'
-import type { Availability } from '../lib/types'
+import type { Availability, Category } from '../lib/types'
 
 // ---- Buttons: pills, indigo for the action that moves things forward ----
 
@@ -37,7 +37,7 @@ const variants: Record<Variant, string> = {
   danger: 'border-2 border-negative/40 bg-card text-negative hover:bg-negative-bg disabled:border-line disabled:text-fg-3',
 }
 
-const sizes = { md: 'h-11 px-6 text-control', sm: 'h-9 px-4 text-sm' }
+const sizes = { md: 'h-11 px-6 text-control', sm: 'h-11 px-4 text-sm' }
 
 export function buttonClass(variant: Variant = 'primary', size: keyof typeof sizes = 'md', extra = '') {
   return `${base} ${variants[variant]} ${sizes[size]} ${extra}`
@@ -128,10 +128,10 @@ export function RowTitle({ children }: { children: ReactNode }) {
   )
 }
 
-export function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="mt-8">
-      <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
+      <div className="mb-3 flex min-h-11 items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         {action}
       </div>
@@ -177,11 +177,14 @@ export function DetailLayout({
 
 export function PageHeader({
   title,
+  ur,
   meta,
   action,
   back,
 }: {
   title: string
+  /** The title in Roman Urdu, on worker screens. */
+  ur?: string
   meta?: ReactNode
   action?: ReactNode
   /** Show a back button; it goes to the previous screen, or here if there is none. */
@@ -194,7 +197,7 @@ export function PageHeader({
         <button
           type="button"
           onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(back))}
-          className="-ml-3 mb-2 flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent outline-none transition-colors duration-150 hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
+          className="-ml-3 mb-2 flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent outline-none transition-colors duration-150 hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ArrowLeft size={18} strokeWidth={2} aria-hidden="true" />
           Back
@@ -204,6 +207,14 @@ export function PageHeader({
         <div className="min-w-0">
           <h1 className="text-[1.625rem] leading-tight font-semibold tracking-tight wrap-break-word sm:text-title">
             {title}
+            {ur && (
+              <>
+                {' '}
+                <span lang="ur-Latn" className="block text-lg leading-snug font-medium tracking-normal text-fg-2">
+                  {ur}
+                </span>
+              </>
+            )}
           </h1>
           {meta && <div className="mt-2 text-sm text-fg-2">{meta}</div>}
         </div>
@@ -294,6 +305,18 @@ export function Pill({ children }: { children: ReactNode }) {
   )
 }
 
+/** A trade: icon, English and Roman Urdu, always together (REQ-UI-2, REQ-CAT-5). */
+export function CategoryPill({ category }: { category: Category }) {
+  return (
+    <Pill>
+      <CategoryIcon iconKey={category.icon_key} size={15} />
+      <span>
+        {category.name_en} · <span lang="ur-Latn">{category.name_roman_urdu}</span>
+      </span>
+    </Pill>
+  )
+}
+
 /** "★ 4.8 (12)": the average and the count. */
 export function Stars({ rating, count }: { rating: number; count?: number }) {
   if (count === 0) return <span className="text-caption text-fg-3">No reviews yet</span>
@@ -367,7 +390,7 @@ export function Chips<T extends string | number>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(o.value)}
-            className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-3 focus-visible:ring-accent/35 ${
+            className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-3 focus-visible:ring-accent/35 ${
               on
                 ? 'border-accent bg-accent-soft text-accent-ink'
                 : 'border-line bg-card text-fg-2 hover:border-fg-3/50 hover:text-fg'
@@ -408,7 +431,7 @@ export function Tabs<T extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.value)}
-            className={`relative h-12 shrink-0 px-3 text-control outline-none transition-colors duration-150 focus-visible:bg-accent-soft ${
+            className={`relative h-12 min-w-11 shrink-0 px-3 text-control outline-none transition-colors duration-150 focus-visible:bg-accent-soft ${
               on ? 'font-semibold text-fg' : 'font-medium text-fg-3 hover:text-fg'
             }`}
           >
@@ -441,7 +464,7 @@ export function Segmented<T extends string>({
   disabled?: boolean
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-full border border-line bg-raised p-1">
+    <div role="radiogroup" aria-label={label} className="flex rounded-[1.75rem] border border-line bg-raised p-1">
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -452,7 +475,7 @@ export function Segmented<T extends string>({
             aria-checked={on}
             disabled={disabled}
             onClick={() => onChange(o.value)}
-            className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${
+            className={`flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-2 py-1 text-sm font-semibold outline-none transition-[background-color,color,box-shadow] duration-150 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${
               on ? 'bg-card text-fg shadow-[0_1px_3px_rgb(27_29_38/0.15)]' : 'text-fg-3 hover:text-fg'
             }`}
           >

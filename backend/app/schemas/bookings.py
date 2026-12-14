@@ -75,7 +75,7 @@ class PartyOut(BaseModel):
 
     user_id: int
     full_name: str
-    phone: str
+    phone: str | None  # None once the account has been deleted (TBD-6)
 
 
 class BookingJobOut(BaseModel):

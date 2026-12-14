@@ -12,6 +12,7 @@ import {
   RowList,
   ShowMore,
 } from '../components/ui'
+import { both, L } from '../i18n/labels'
 import { api } from '../lib/api'
 import { ago } from '../lib/format'
 import { usePaged } from '../lib/hooks'
@@ -32,7 +33,7 @@ export default function Saved() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Saved jobs" meta="Jobs you’ve kept to come back to" />
+      <PageHeader title={L.savedTitle.en} ur={L.savedTitle.ur} meta={both(L.savedMeta)} />
 
       {saved.loading ? (
         <ListSkeleton />
@@ -41,11 +42,11 @@ export default function Saved() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={Bookmark}
-          title="No saved jobs"
-          body="Tap the bookmark on a job in your feed to keep it here"
+          title={both(L.noSaved)}
+          body={both(L.noSavedBody)}
           action={
             <Link to="/feed" className={buttonClass('primary')}>
-              Find work
+              {both(L.feedTitle)}
             </Link>
           }
         />
@@ -61,7 +62,7 @@ export default function Saved() {
                 caption={`Saved ${ago(saved_at)}`}
                 // A closed job stays until removed, flagged (REQ-SAVE-4); open it only if
                 // there is still something there for this worker.
-                badge={available ? undefined : <Badge tone="off">No longer open</Badge>}
+                badge={available ? undefined : <Badge tone="off">{both(L.notOpen)}</Badge>}
                 link={available || job.has_bid || job.booking_id !== null}
               />
             ))}

@@ -200,7 +200,7 @@ export default function PostJob() {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-control leading-tight font-semibold">{c.name_en}</span>
-                    <span className="block truncate text-caption text-fg-3">{c.name_roman_urdu}</span>
+                    <span className="block text-caption text-fg-3">{c.name_roman_urdu}</span>
                   </span>
                 </label>
               )

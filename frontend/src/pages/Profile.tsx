@@ -1,6 +1,7 @@
 import { Check, Eye } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { Bilingual } from '../components/Bilingual'
 import { FormAlert, TextAreaField, TextField } from '../components/form'
 import { useToast } from '../components/Toast'
 import {
@@ -16,18 +17,19 @@ import {
   Spinner,
   Stars,
 } from '../components/ui'
+import { both, L } from '../i18n/labels'
 import { api, ApiError, errorMessage } from '../lib/api'
 import { useCategories } from '../lib/catalog'
-import { AVAILABILITY } from '../lib/format'
+import { AVAILABILITY_LABEL } from '../lib/format'
 import { useResource } from '../lib/hooks'
 import type { Availability, WorkerProfile } from '../lib/types'
 
-const AVAILABILITY_OPTIONS = (Object.keys(AVAILABILITY) as Availability[]).map((value) => ({
+const AVAILABILITY_OPTIONS = (Object.keys(AVAILABILITY_LABEL) as Availability[]).map((value) => ({
   value,
   label: (
     <>
       <span aria-hidden="true" className={`size-2.5 rounded-full ${AVAILABILITY_DOT[value]}`} />
-      {AVAILABILITY[value]}
+      <Bilingual label={AVAILABILITY_LABEL[value]} stacked />
     </>
   ),
 }))
@@ -41,7 +43,7 @@ function AvailabilityPicker({ profile, onSaved }: { profile: WorkerProfile; onSa
     setBusy(true)
     try {
       onSaved(await api.updateProfile({ availability }))
-      toast(`You are ${AVAILABILITY[availability].toLowerCase()}`)
+      toast(both(AVAILABILITY_LABEL[availability]))
     } catch (err) {
       toast(errorMessage(err), 'error')
     } finally {
@@ -59,7 +61,9 @@ function AvailabilityPicker({ profile, onSaved }: { profile: WorkerProfile; onSa
         disabled={busy}
       />
       {profile.availability === 'OFFLINE' && (
-        <p className="mt-2 text-caption text-fg-3">Customers can’t send you direct requests while offline</p>
+        <p className="mt-2 text-caption text-fg-3">
+          <Bilingual label={L.offlineHint} stacked />
+        </p>
       )}
     </div>
   )
@@ -74,7 +78,7 @@ function without<T>(record: Record<number, T>, key: number) {
 }
 
 function checkRate(v: string) {
-  if (!v.trim()) return 'Enter a rate'
+  if (!v.trim()) return both(L.errRate)
   const n = Number(v)
   if (!Number.isInteger(n) || n < 1) return 'Enter a whole number of rupees'
   if (n > RATE_MAX) return 'At most Rs 100,000'
@@ -120,7 +124,7 @@ function TradesForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p:
     setBusy(true)
     try {
       onSaved(await api.replaceSkills(skills))
-      toast('Trades saved')
+      toast(both(L.toastTrades))
     } catch (err) {
       // Field errors come back as skills.<index>.hourly_rate: map the index to the trade.
       const mapped: Record<number, string> = {}
@@ -181,7 +185,7 @@ function TradesForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p:
               {on && (
                 <div className="px-4 pb-4">
                   <TextField
-                    label="Hourly rate"
+                    label={<Bilingual label={L.hourlyRate} />}
                     prefix="Rs"
                     inputMode="numeric"
                     placeholder="800"
@@ -202,7 +206,7 @@ function TradesForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p:
       </ul>
       <div className="mt-2">
         <Button type="submit" busy={busy} disabled={!dirty} className="w-full sm:w-auto">
-          Save trades
+          <Bilingual label={L.saveTrades} />
         </Button>
       </div>
     </form>
@@ -236,7 +240,7 @@ function AboutForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p: 
       const saved = await api.updateProfile({ bio: bio.trim(), experience_years: n })
       onSaved(saved)
       setBio(saved.bio)
-      toast('Profile saved')
+      toast(both(L.toastProfile))
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) {
         const { _: general, ...fields } = err.fields
@@ -254,7 +258,7 @@ function AboutForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p: 
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
       {formError && <FormAlert>{formError}</FormAlert>}
       <TextField
-        label="Years of experience"
+        label={<Bilingual label={L.experience} />}
         inputMode="numeric"
         value={years}
         onChange={(e) => setYears(e.target.value.replace(/[^\d]/g, '').slice(0, 2))}
@@ -262,8 +266,8 @@ function AboutForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p: 
         className="tabular-nums sm:max-w-40"
       />
       <TextAreaField
-        label="About you"
-        placeholder="What you do best, tools you bring"
+        label={<Bilingual label={L.aboutYou} />}
+        placeholder={both(L.aboutHint)}
         value={bio}
         onChange={(e) => setBio(e.target.value)}
         error={errors.bio}
@@ -272,7 +276,7 @@ function AboutForm({ profile, onSaved }: { profile: WorkerProfile; onSaved: (p: 
       />
       <div>
         <Button type="submit" busy={busy} disabled={!dirty} className="w-full sm:w-auto">
-          Save
+          <Bilingual label={L.save} />
         </Button>
       </div>
     </form>
@@ -289,7 +293,8 @@ export default function Profile() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader
-        title="Profile"
+        title={L.profileTitle.en}
+        ur={L.profileTitle.ur}
         meta={
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
             {p.city.name} <span aria-hidden="true">·</span> <Stars rating={p.avg_rating} count={p.rating_count} />
@@ -307,19 +312,21 @@ export default function Profile() {
 
       {p.skills.length === 0 && (
         <div className="mb-2 rounded-2xl border border-info/25 bg-info-bg px-4 py-3">
-          <p className="text-control font-semibold text-info">Add a trade to start getting jobs</p>
+          <p className="text-control font-semibold text-info">
+            <Bilingual label={L.addTradeFirst} stacked />
+          </p>
         </div>
       )}
 
-      <Section title="Availability">
+      <Section title={<Bilingual label={L.availability} stacked />}>
         <AvailabilityPicker profile={p} onSaved={profile.set} />
       </Section>
 
-      <Section title="Trades">
+      <Section title={<Bilingual label={L.trades} />}>
         <TradesForm key={p.skills.map((s) => `${s.category.category_id}:${s.hourly_rate}`).join()} profile={p} onSaved={profile.set} />
       </Section>
 
-      <Section title="About">
+      <Section title={<Bilingual label={L.about} />}>
         <Card className="p-5 sm:p-6">
           <AboutForm profile={p} onSaved={profile.set} />
         </Card>

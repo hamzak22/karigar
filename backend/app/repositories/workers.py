@@ -45,9 +45,12 @@ async def update_profile(conn: Conn, worker_id: int, changes: dict[str, object])
 
 
 async def lock_profile(conn: Conn, worker_id: int) -> bool:
-    """Lock the profile row so two skill replacements for one worker run one after the other."""
+    """Lock the profile row so two skill replacements for one worker run one after the other.
+    False if there is no profile, or the account has been deleted."""
     cur = await conn.execute(
-        "SELECT 1 FROM worker_profiles WHERE user_id = %s FOR UPDATE", (worker_id,)
+        "SELECT 1 FROM worker_profiles wp JOIN users u USING (user_id) "
+        "WHERE wp.user_id = %s AND u.deleted_at IS NULL FOR UPDATE OF wp",
+        (worker_id,),
     )
     return await cur.fetchone() is not None
 
@@ -67,7 +70,8 @@ async def recent_reviews(conn: Conn, worker_id: int, limit: int = 5) -> list[dic
     cur = await conn.execute(
         """
         SELECT r.rating, r.comment, r.created_at,
-               split_part(btrim(u.full_name), ' ', 1) AS customer_name
+               CASE WHEN u.deleted_at IS NULL THEN split_part(btrim(u.full_name), ' ', 1)
+                    ELSE u.full_name END AS customer_name
         FROM reviews r
         JOIN users u ON u.user_id = r.customer_id
         WHERE r.worker_id = %s

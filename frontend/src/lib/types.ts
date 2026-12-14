@@ -238,7 +238,7 @@ export type BookingStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELL
 export interface Party {
   user_id: number
   full_name: string
-  phone: string
+  phone: string | null // null once the account has been deleted
 }
 
 export interface Booking {

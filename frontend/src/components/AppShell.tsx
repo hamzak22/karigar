@@ -13,6 +13,7 @@ import {
 import { useEffect, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth'
+import { L, type Label } from '../i18n/labels'
 import type { Role } from '../lib/types'
 import { UnreadProvider } from '../notifications/UnreadProvider'
 import { useUnread } from '../notifications/useUnread'
@@ -22,12 +23,16 @@ import { Avatar } from './ui'
 interface Tab {
   to: string
   label: string
+  /** The worker tabs carry Roman Urdu too. */
+  ur?: string
   icon: LucideIcon
   /** Whether a path belongs to this tab. */
   match: (path: string) => boolean
 }
 
 const startsWith = (prefix: string) => (p: string) => p === prefix || p.startsWith(`${prefix}/`)
+
+const worker = ({ en, ur }: Label) => ({ label: en, ur })
 
 const TABS: Record<Role, Tab[]> = {
   CUSTOMER: [
@@ -37,11 +42,11 @@ const TABS: Record<Role, Tab[]> = {
     { to: '/bookings', label: 'Bookings', icon: CalendarCheck, match: startsWith('/bookings') },
   ],
   WORKER: [
-    { to: '/feed', label: 'Find work', icon: Inbox, match: (p) => startsWith('/feed')(p) || startsWith('/jobs')(p) },
-    { to: '/bids', label: 'My bids', icon: HandCoins, match: startsWith('/bids') },
-    { to: '/saved', label: 'Saved', icon: Bookmark, match: startsWith('/saved') },
-    { to: '/bookings', label: 'Bookings', icon: CalendarCheck, match: startsWith('/bookings') },
-    { to: '/profile', label: 'Profile', icon: IdCard, match: startsWith('/profile') },
+    { to: '/feed', ...worker(L.tabFeed), icon: Inbox, match: (p) => startsWith('/feed')(p) || startsWith('/jobs')(p) },
+    { to: '/bids', ...worker(L.tabBids), icon: HandCoins, match: startsWith('/bids') },
+    { to: '/saved', ...worker(L.tabSaved), icon: Bookmark, match: startsWith('/saved') },
+    { to: '/bookings', ...worker(L.tabBookings), icon: CalendarCheck, match: startsWith('/bookings') },
+    { to: '/profile', ...worker(L.tabProfile), icon: IdCard, match: startsWith('/profile') },
   ],
 }
 
@@ -67,7 +72,7 @@ function SideSwitch() {
             role="radio"
             aria-checked={on}
             onClick={() => pick(r)}
-            className={`h-9 rounded-full px-4 text-sm font-semibold outline-none transition-[background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`h-11 rounded-full px-4 text-sm font-semibold outline-none transition-[background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
               on ? 'bg-accent text-white' : 'text-fg-2 hover:text-fg'
             }`}
           >
@@ -90,7 +95,7 @@ function NotificationBell() {
       to="/notifications"
       aria-label={n ? `Notifications, ${n} unread` : 'Notifications'}
       aria-current={on ? 'page' : undefined}
-      className={`relative grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
+      className={`relative grid size-11 shrink-0 place-items-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
         on ? 'bg-accent-soft text-accent' : 'text-fg-2 hover:bg-raised hover:text-fg'
       }`}
     >
@@ -126,7 +131,7 @@ function Shell() {
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-line bg-card pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
-          <Link to="/" className="rounded outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <Link to="/" className="flex h-11 items-center rounded outline-none focus-visible:ring-2 focus-visible:ring-accent">
             <Wordmark />
           </Link>
 
@@ -142,7 +147,17 @@ function Shell() {
                     on ? 'font-semibold text-fg' : 'font-medium text-fg-2 hover:text-accent'
                   }`}
                 >
-                  {t.label}
+                  <span className="text-center leading-tight">
+                    {t.label}
+                    {t.ur && (
+                      <>
+                        {' '}
+                        <span lang="ur-Latn" className="block text-caption font-medium text-fg-2">
+                          {t.ur}
+                        </span>
+                      </>
+                    )}
+                  </span>
                   <span
                     aria-hidden="true"
                     className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t-full ${on ? 'bg-accent' : 'bg-transparent'}`}
@@ -152,24 +167,24 @@ function Shell() {
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             {user.is_worker && <SideSwitch />}
             <NotificationBell />
             <Link
               to="/account"
-              aria-label="Account"
               aria-current={onAccount ? 'page' : undefined}
-              className={`rounded-full outline-none ring-offset-2 transition-shadow duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`grid size-11 shrink-0 place-items-center rounded-full outline-none transition-shadow duration-150 focus-visible:ring-2 focus-visible:ring-accent ${
                 onAccount ? 'ring-2 ring-accent' : 'hover:ring-2 hover:ring-line'
               }`}
             >
               <Avatar name={user.full_name} size="sm" />
+              <span className="sr-only">Account</span>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-6 md:pt-10 md:pb-16">
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:px-6 md:pt-10 md:pb-16">
         <Outlet />
       </main>
 
@@ -186,7 +201,7 @@ function Shell() {
                 <Link
                   to={t.to}
                   aria-current={on ? 'page' : undefined}
-                  className={`flex h-[68px] flex-col items-center justify-center gap-1 text-xs font-semibold outline-none transition-colors duration-150 focus-visible:bg-raised ${
+                  className={`flex ${t.ur ? 'h-[84px]' : 'h-[68px]'} flex-col items-center justify-center gap-1 text-center text-xs font-semibold outline-none transition-colors duration-150 focus-visible:bg-raised ${
                     on ? 'text-accent-ink' : 'text-fg-3'
                   }`}
                 >
@@ -197,7 +212,17 @@ function Shell() {
                   >
                     <t.icon size={22} strokeWidth={on ? 2.25 : 1.75} aria-hidden="true" />
                   </span>
-                  {t.label}
+                  <span>
+                    {t.label}
+                    {t.ur && (
+                      <>
+                        {' '}
+                        <span lang="ur-Latn" className="block whitespace-nowrap">
+                          {t.ur}
+                        </span>
+                      </>
+                    )}
+                  </span>
                 </Link>
               </li>
             )

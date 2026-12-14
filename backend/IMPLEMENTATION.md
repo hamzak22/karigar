@@ -33,7 +33,11 @@ every feature (see the last section).
 | F10 Notifications | List, unread count, mark read, mark all read | Done, with the bell and the Notifications screen |
 | F11 Saved jobs | List, save, unsave (save is idempotent) | Done, with save toggles and the Saved screen |
 | Support | Help & support: FAQ screen, support requests (`/support/tickets`), answered by the team in Supabase | Done, with the Help screens (Account → Help & support) |
-| Next step | Set up Render, Vercel and Supabase; test the endpoints end to end | **Next**. Git is set up |
+| Hardening | Cold-start banner, error boundary, safety notice, demo data, Playwright with axe, Locust, traceability script | Done. Results in `docs/test-report.md` |
+| Account deletion | `scripts/delete_account.py` → `services/accounts.py` (TBD-6) | Done |
+| Worker labels | English and Roman Urdu on worker screens, `frontend/src/i18n/labels.ts` | Done; wording still to be reviewed with workers |
+| Documents | `docs/`: SDD, quick-start guides, test and sprint reports, usability check | Drafts; the team sections are open |
+| Next step | Set up Render, Vercel and Supabase, and the migrate, keep-alive and backup workflows | **Next**; Hamza does this by hand |
 
 ## Stack
 
@@ -62,7 +66,12 @@ app/repositories/*.py  SQL only
 app/schemas/*.py       Pydantic request/response models
 migrations/001_init.sql, 002_indexes.sql    schema (edit in place until first real deploy)
 seeds/catalog.sql      6 cities, 6 categories (upsert)
+seeds/demo.py          demo accounts through the services; `python -m seeds.demo [--reset]`
 scripts/migrate.py     up | seed | status | reset (reset refused when APP_ENV=prod)
+scripts/e2e_server.py  API on a wiped TEST_DATABASE_URL, for Playwright and Locust
+scripts/delete_account.py  anonymises an account on request; a dry run without --confirm
+scripts/export_openapi.py  the API description -> docs/openapi.json
+scripts/traceability.py  test results -> docs/traceability.md
 tests/                 see Testing
 ```
 
@@ -329,6 +338,21 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
 - `JobOut.is_saved` (from `saved_at` in the shared job query) drives the save toggle in the
   feed and on the job page.
 
+### Account deletion (TBD-6)
+
+- No endpoint: the team runs `scripts/delete_account.py <email> [--confirm]`. The FAQ tells users to
+  ask through a support request.
+- `services/accounts.delete_account`, one transaction, locks the profile, then the user row, then
+  the open jobs involved. A SCHEDULED or IN_PROGRESS booking on either side → `ACTIVE_BOOKINGS`.
+- Own open jobs are cancelled, direct requests to them declined and their pending bids withdrawn,
+  with the usual notifications to the other side.
+- The `users` row stays: name "Deleted user", e-mail `deleted-<id>@deleted.invalid`, `phone` NULL,
+  an unusable password hash, `deleted_at` set. Bio, skills, addresses, saved jobs, notifications and
+  support tickets go. Bookings, bids, reviews and the rating stay.
+- `PartyOut.phone` is therefore nullable. `users_repo.get_by_id` ignores deleted accounts, and
+  `hold_active`, `lock_profile` and the support `lock_user` refuse them, because a token outlives
+  its account by up to 24 hours.
+
 ### Help & support (not in the SRS; added at Hamza's request)
 
 - Any signed-in account, per account rather than per side. `POST /support/tickets`
@@ -389,7 +413,7 @@ with a short Roman Urdu phrase. Use it for every new notification.
   - `booking_status` (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED)
 - **Tables:**
   - `cities`, `service_categories`
-  - `users`: `registered_as`; phone CHECK; unique `lower(email)`
+  - `users`: `registered_as`; phone CHECK (NULL only with `deleted_at`, `005_account_deletion.sql`); unique `lower(email)`
   - `worker_profiles`: `user_id` is the primary key; columns `bio`, `experience_years`, `availability` (default OFFLINE), `avg_rating`, `rating_count`
   - `worker_skills`: primary key (worker, category); `hourly_rate` 1 to 100000
   - `jobs`: constraints `direct_has_target` and `no_self_direct`; plus `cancel_note`
@@ -492,6 +516,10 @@ with a short Roman Urdu phrase. Use it for every new notification.
   | `test_notifications_api.py` | F10: order, unread count, mark one (idempotent) and all, owner only |
   | `test_saved_jobs_api.py` | F11: save/list/flags, idempotent save and unsave, closed jobs flagged, visibility, own job |
   | `test_support_api.py` | Support: send/list/open, team reply shown, owner only, booking link, field rules, the open-ticket cap and its race, notifications on team edits |
+  | `test_account_deletion.py` | TBD-6: what goes, what stays, old token and password, active bookings, open work, dry run |
+  | `test_architecture.py` | Layering, OpenAPI coverage, HTTPS redirect; no database |
+  | `test_demo_seed.py` | The demo data covers every status; a reset leaves real accounts alone |
+  | `load/locustfile.py` | Locust, not pytest: 50 users, p95 targets |
   | `factories.py` | Helpers: `register`, `worker(skills, availability)`, `post_job`, `job_payload`, `place_bid`, `accept`, `change_status`, `booked(status=…)`, `notifications`, `add_bid` (SQL, skips F5 checks) and `sql` |
 
 - The `factories.py` helpers build data through the real API. `add_bid` inserts with SQL, for

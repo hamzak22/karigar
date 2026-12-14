@@ -47,6 +47,14 @@ def bid_withdrawn_moved(title: str) -> str:
     return f"A worker withdrew their offer because they moved to another city: {title}"
 
 
+def bid_withdrawn_left(title: str) -> str:
+    return f"A worker withdrew their offer because they left Karigar: {title}"
+
+
+def direct_declined_left(title: str) -> str:
+    return f"Your request was declined because the worker left Karigar: {title}"
+
+
 def direct_declined_moved(title: str) -> str:
     return f"Your request was declined because the worker moved to another city: {title}"
 

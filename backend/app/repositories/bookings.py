@@ -98,6 +98,17 @@ async def active_outside_city(conn: Conn, worker_id: int, city_id: int) -> str |
     return row["name"] if row else None
 
 
+async def count_active(conn: Conn, user_id: int) -> int:
+    """The user's SCHEDULED and IN_PROGRESS bookings, on either side."""
+    cur = await conn.execute(
+        "SELECT count(*) AS n FROM bookings WHERE (customer_id = %(me)s OR worker_id = %(me)s) "
+        "AND status IN ('SCHEDULED', 'IN_PROGRESS')",
+        {"me": user_id},
+    )
+    row = await cur.fetchone()
+    return row["n"] if row else 0
+
+
 async def lock(conn: Conn, booking_id: int) -> dict | None:
     """Lock a booking before changing it, so two changes cannot interleave (REQ-LIFE-5)."""
     cur = await conn.execute(

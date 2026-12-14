@@ -29,6 +29,10 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
       a: 'As soon as you accept a bid. Both of you then see each other’s number, and the worker sees your full address. Before that, workers only see the area.',
     },
     {
+      q: 'Does Karigar check the workers?',
+      a: 'No. Karigar does not check IDs or insure the work. Read the worker’s reviews before you accept, and have someone else with you while they are there.',
+    },
+    {
       q: 'How do I pay?',
       a: 'You pay the worker directly, at the price you accepted: a flat fee or an hourly rate. Karigar does not take payment in the app.',
     },
@@ -75,6 +79,10 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
     {
       q: 'Who can see my phone number?',
       a: 'Only the other person on a booking with you. It is never shown on your public profile or in search.',
+    },
+    {
+      q: 'How do I delete my account?',
+      a: 'Finish or cancel your active bookings, then tap Contact support and choose the topic My account. The team removes your name, phone number, e-mail and address. Finished bookings and reviews stay, shown as from “Deleted user”.',
     },
     {
       q: 'I reported a problem. When will I hear back?',

@@ -167,6 +167,25 @@ async def lock_left_behind(conn: Conn, worker_id: int, new_city_id: int) -> list
     return await cur.fetchall()
 
 
+async def lock_open_with(conn: Conn, user_id: int) -> list[dict]:
+    """Lock (FOR UPDATE, in job_id order) every open job the user is part of: their own, direct
+    requests to them and jobs they have a pending bid on."""
+    cur = await conn.execute(
+        """
+        SELECT j.job_id, j.customer_id, j.title, j.target_worker_id
+        FROM jobs j
+        WHERE j.status = 'OPEN'
+          AND (j.customer_id = %(me)s OR j.target_worker_id = %(me)s
+               OR EXISTS (SELECT 1 FROM bids b WHERE b.job_id = j.job_id
+                          AND b.worker_id = %(me)s AND b.status = 'PENDING'))
+        ORDER BY j.job_id
+        FOR UPDATE OF j
+        """,
+        {"me": user_id},
+    )
+    return await cur.fetchall()
+
+
 async def set_status(conn: Conn, job_id: int, status: str) -> None:
     await conn.execute("UPDATE jobs SET status = %s WHERE job_id = %s", (status, job_id))
 

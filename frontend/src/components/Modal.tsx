@@ -49,7 +49,7 @@ export function Modal({ open, onClose, title, children, busy }: ModalProps) {
               onClick={onClose}
               disabled={busy}
               aria-label="Close"
-              className="-mt-1 -mr-2 grid size-9 shrink-0 place-items-center rounded-lg text-fg-3 outline-none transition-colors duration-150 hover:bg-raised hover:text-fg focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              className="-mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-fg-3 outline-none transition-colors duration-150 hover:bg-raised hover:text-fg focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
             >
               <X size={18} strokeWidth={1.5} aria-hidden="true" />
             </button>

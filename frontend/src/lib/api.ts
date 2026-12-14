@@ -1,6 +1,7 @@
 // Thin fetch wrapper for the Karigar API. Every error the backend sends has the shape
 // {code, message, fields?} (REQ-COM-5); it is surfaced here as an ApiError.
 
+import { trackRequest } from './slow'
 import type {
   AuthOut,
   Bid,
@@ -35,6 +36,8 @@ import type {
 } from './types'
 
 const BASE = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api`
+/** Long enough for a sleeping server to start (NFR-PERF-3). */
+const TIMEOUT_MS = 60_000
 
 export class ApiError extends Error {
   readonly status: number
@@ -71,6 +74,26 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const settled = trackRequest()
+  try {
+    return await send<T>(method, path, body)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ApiError(
+        0,
+        'TIMEOUT',
+        method === 'GET'
+          ? 'Karigar is taking too long to answer. Please try again.'
+          : 'Karigar is taking too long to answer. Check whether it went through before you try again.',
+      )
+    }
+    throw err
+  } finally {
+    settled()
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -81,8 +104,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     })
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw err
     throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach Karigar. Check your connection and try again.')
   }
 

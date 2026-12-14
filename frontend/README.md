@@ -17,22 +17,50 @@ frontend's URL.
 ```bash
 npm run lint       # oxlint
 npm run build      # type-check + production build into dist/
+npm test           # Vitest unit tests
+npm run test:e2e   # Playwright, at 360 x 740 and 1280 x 800
 ```
+
+The end-to-end tests start their own API (port 8001) and dev server (port 5174). They need `uv`,
+`npx playwright install chromium` once, and `TEST_DATABASE_URL` set to a disposable database whose
+name ends in `_test`: **it is wiped**. Don't run them at the same time as the backend tests, which
+use the same database.
 
 ## Layout
 
 ```
 src/lib/api.ts          fetch wrapper and every endpoint; ApiError carries {status, code, message, fields, retryAfter}
 src/lib/types.ts        types mirroring backend/app/schemas
+src/i18n/labels.ts      every Roman Urdu label, next to its English
 src/lib/validation.ts   client checks that mirror the backend's field rules
-src/lib/format.ts       money, arrival times, dates, status labels
+src/lib/format.ts       money, arrival times, dates (in Pakistan time), status labels
 src/lib/hooks.ts        useResource (one thing) and usePaged (a list with "Show more")
 src/lib/catalog.ts      useCategories: fetched once per session
 src/auth/               AuthProvider (session, Hire/Work side, worker mode), useAuth, route guards
 src/components/         AppShell (header, phone tab bar), ui, form, Modal, Toast, JobCard, AuthLayout
 src/pages/              one file per screen (see the routes in App.tsx)
+src/lib/slow.ts         spots requests over 3 s; WakingBanner explains the wait (NFR-PERF-3)
+src/lib/safety.ts       remembers who has seen the safety notice (NFR-SAF-3)
+src/**/*.test.ts(x)     unit tests; src/test/ holds their setup and sample data
+e2e/                    Playwright: golden path, every screen with axe, failures
 src/index.css           design tokens (@theme)
 ```
+
+## Worker labels
+
+Worker screens show English and Roman Urdu together (NFR-USE-1). All the wording is in
+`src/i18n/labels.ts`: use `<Bilingual label={L.sendBid} />` for a visible label, `both(L.sendBid)`
+where plain text is needed, and `CategoryPill` for a trade. Pages both sides use (`JobDetail`,
+`BookingDetail`, `Bookings`) show English only to the customer.
+
+After changing a label or a screen, retake the pictures in the quick-start guides. This needs
+`TEST_DATABASE_URL`, like the end-to-end tests:
+
+```bash
+GUIDE_PICTURES=1 npx playwright test guide-pictures --project=phone
+```
+
+In PowerShell, run `$env:GUIDE_PICTURES = '1'` first, and `Remove-Item Env:GUIDE_PICTURES` afterwards.
 
 ## Screens
 
@@ -54,6 +82,8 @@ src/index.css           design tokens (@theme)
 - Errors from actions in a modal show inside the modal. A 409 (someone else changed it first)
   also reloads the page so the user sees the current state.
 - Actions with nowhere else to report go to a toast.
+- A request is given up after 60 seconds, long enough for a sleeping server to start.
+- A crash while drawing shows `ErrorBoundary` instead of a blank page.
 
 ## Design system
 

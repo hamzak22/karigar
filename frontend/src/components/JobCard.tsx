@@ -1,9 +1,10 @@
 import { MapPin, Send, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { both, L } from '../i18n/labels'
 import { ago, JOB_STATUS, money, plural } from '../lib/format'
 import type { Job } from '../lib/types'
 import { SaveButton } from './SaveButton'
-import { Badge, CategoryIcon, Pill, Row, RowTitle } from './ui'
+import { Badge, CategoryPill, Row, RowTitle } from './ui'
 
 interface JobRowProps {
   job: Job
@@ -38,7 +39,7 @@ export function JobRow({ job, saveable, onSavedChange, badge, link = true, capti
           (showStatus ? (
             <Badge tone={tone}>{label}</Badge>
           ) : (
-            job.has_bid && <Badge tone="done">Bid sent</Badge>
+            job.has_bid && <Badge tone="done">{both(L.bidSent)}</Badge>
           ))}
       </div>
 
@@ -46,29 +47,28 @@ export function JobRow({ job, saveable, onSavedChange, badge, link = true, capti
         <RowTitle>{job.title}</RowTitle>
       </div>
 
-      <p className="mt-1.5 text-sm text-fg-2">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-sm text-fg-2">
         {job.budget !== null ? (
-          <>
+          <span>
             Budget: <span className="font-semibold text-fg tabular-nums">{money(job.budget)}</span>
-          </>
+          </span>
+        ) : job.is_owner ? (
+          L.budgetOpen.en
         ) : (
-          'Budget open'
+          both(L.budgetOpen)
         )}
         {direct && (
-          <span className="ml-2 inline-flex items-center gap-1 font-semibold text-info">
+          <span className="inline-flex items-center gap-1 font-semibold text-info">
             <Send size={14} strokeWidth={2} aria-hidden="true" />
-            {job.is_owner ? 'Direct request' : 'Sent to you'}
+            {job.is_owner ? 'Direct request' : both(L.sentToYou)}
           </span>
         )}
-      </p>
+      </div>
 
       {!job.is_owner && <p className="mt-2 line-clamp-2 text-control text-fg">{job.description}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Pill>
-          <CategoryIcon iconKey={job.category.icon_key} size={15} />
-          {job.category.name_en}
-        </Pill>
+        <CategoryPill category={job.category} />
         <span className="inline-flex items-center gap-1 text-caption text-fg-2">
           <MapPin size={15} strokeWidth={1.75} aria-hidden="true" />
           {job.area}, {job.city.name}

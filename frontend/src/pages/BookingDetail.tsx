@@ -1,6 +1,7 @@
 import { Check, CircleCheck, Phone, Play, Star } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { Bilingual } from '../components/Bilingual'
 import { FieldError, FormAlert, TextAreaField } from '../components/form'
 import { ConfirmModal } from '../components/Modal'
 import { useToast } from '../components/Toast'
@@ -10,29 +11,29 @@ import {
   Button,
   buttonClass,
   Card,
-  CategoryIcon,
+  CategoryPill,
   DetailLayout,
   ErrorState,
   Facts,
   PageHeader,
-  Pill,
   Section,
   Spinner,
   StarRow,
   textLink,
 } from '../components/ui'
+import { both, L, type Label } from '../i18n/labels'
 import { api, ApiError, errorMessage } from '../lib/api'
-import { BOOKING_STATUS, money, phone, when } from '../lib/format'
+import { BOOKING_LABEL, BOOKING_STATUS, money, phone, when } from '../lib/format'
 import { useResource } from '../lib/hooks'
 import type { Booking, BookingStatus } from '../lib/types'
 
 // ---- Progress ----
 
 function Steps({ b }: { b: Booking }) {
-  const steps: [string, string | null][] = [
-    ['Booked', b.created_at],
-    ['Started', b.started_at],
-    ['Done', b.completed_at],
+  const steps: [Label, string | null][] = [
+    [L.stepBooked, b.created_at],
+    [L.stepStarted, b.started_at],
+    [L.stepDone, b.completed_at],
   ]
   // The step under way: the first one not reached yet.
   const current = steps.findIndex(([, at]) => !at)
@@ -42,7 +43,7 @@ function Steps({ b }: { b: Booking }) {
         const done = Boolean(at)
         const next = i === current
         return (
-          <li key={label} className="relative flex flex-1 flex-col items-center text-center">
+          <li key={label.en} className="relative flex flex-1 flex-col items-center text-center">
             {i > 0 && (
               <span
                 aria-hidden="true"
@@ -62,7 +63,7 @@ function Steps({ b }: { b: Booking }) {
               {done ? <Check size={16} strokeWidth={3} /> : i + 1}
             </span>
             <p className={`mt-2 text-sm font-semibold ${done || next ? 'text-fg' : 'text-fg-3'}`}>
-              {label}
+              {b.my_role === 'WORKER' ? <Bilingual label={label} stacked /> : label.en}
               <span className="sr-only">{done ? ', done' : next ? ', next' : ''}</span>
             </p>
             {at && <p className="text-caption text-fg-3">{when(at)}</p>}
@@ -141,7 +142,7 @@ function ReviewForm({ booking, onDone }: { booking: Booking; onDone: () => void 
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         {formError && <FormAlert>{formError}</FormAlert>}
         <div>
-          <p className="mb-1 text-control font-semibold">How was {booking.worker.full_name.split(' ')[0]}?</p>
+          <p className="mb-1 text-control font-semibold">How was {booking.worker.phone ? booking.worker.full_name.split(' ')[0] : 'the worker'}?</p>
           <StarPicker
             value={rating}
             onChange={(n) => {
@@ -198,10 +199,14 @@ export default function BookingDetail() {
   if (booking.error && !b) return <ErrorState error={booking.error} onRetry={booking.reload} />
   if (!b) return <Spinner />
 
+  // Roman Urdu only when working: the customer sees the same page in English.
+  const customer = b.my_role === 'CUSTOMER'
+  const text = (label: Label) => (customer ? label.en : both(label))
+
   async function move(status: BookingStatus) {
     if (status === 'CANCELLED') {
       const r = reason.trim()
-      if (!r) return setReasonError('Say why you are cancelling')
+      if (!r) return setReasonError(text(L.errReason))
       if (r.length > 200) return setReasonError('At most 200 characters')
     }
     setBusy(status)
@@ -213,7 +218,7 @@ export default function BookingDetail() {
       })
       booking.set(updated)
       setPending(null)
-      toast(status === 'IN_PROGRESS' ? 'Job started' : status === 'COMPLETED' ? 'Marked as done' : 'Booking cancelled')
+      toast(text(status === 'IN_PROGRESS' ? L.toastStarted : status === 'COMPLETED' ? L.toastDone : L.toastCancelled))
     } catch (err) {
       if (err instanceof ApiError && err.fields.reason) {
         setReasonError(err.fields.reason)
@@ -236,23 +241,22 @@ export default function BookingDetail() {
     setPending(status)
   }
 
-  const [label, tone] = BOOKING_STATUS[b.status]
-  const customer = b.my_role === 'CUSTOMER'
+  const [, tone] = BOOKING_STATUS[b.status]
   const other = customer ? b.worker : b.customer
   const live = b.status === 'SCHEDULED' || b.status === 'IN_PROGRESS'
   const can = (s: BookingStatus) => b.allowed_actions.includes(s)
 
-  const facts: [string, ReactNode, 'wide'?][] = [['Location', `${b.job.area}, ${b.job.city.name}`]]
-  if (b.job.address_detail) facts.push(['Address', b.job.address_detail])
+  const facts: [string, ReactNode, 'wide'?][] = [[text(L.location), `${b.job.area}, ${b.job.city.name}`]]
+  if (b.job.address_detail) facts.push([text(L.address), b.job.address_detail])
   const hasActions = can('IN_PROGRESS') || can('COMPLETED') || can('CANCELLED')
 
   const side = (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-3">
-        <Badge tone={tone}>{label}</Badge>
+        <Badge tone={tone}>{text(BOOKING_LABEL[b.status])}</Badge>
         <span className="text-caption text-fg-3">{b.fee_type === 'HOURLY' ? 'Hourly' : 'Fixed price'}</span>
       </div>
-      <p className="mt-4 text-caption text-fg-3">Agreed price</p>
+      <p className="mt-4 text-caption text-fg-3">{text(L.agreedPrice)}</p>
       <p className="text-2xl font-semibold tabular-nums">{money(b.agreed_price, b.fee_type)}</p>
 
       {/* The other party, with a call button while the job is live (REQ-BOOK-6). */}
@@ -260,29 +264,30 @@ export default function BookingDetail() {
         <Avatar name={other.full_name} />
         <div className="min-w-0 flex-1">
           <p className="text-caption text-fg-3">{customer ? 'Worker' : 'Customer'}</p>
-          {customer ? (
+          {customer && other.phone ? (
             <Link to={`/workers/${other.user_id}`} className={`${textLink} block truncate text-control`}>
               {other.full_name}
             </Link>
           ) : (
             <p className="truncate text-control font-semibold">{other.full_name}</p>
           )}
-          <p className="text-sm text-fg-2 tabular-nums">{phone(other.phone)}</p>
+          {/* A deleted account has no number, and no profile to open. */}
+          {other.phone && <p className="text-sm text-fg-2 tabular-nums">{phone(other.phone)}</p>}
         </div>
       </div>
 
       <div className="mt-5 flex flex-col gap-2">
         {can('IN_PROGRESS') && (
           <Button icon={Play} busy={busy === 'IN_PROGRESS'} onClick={() => move('IN_PROGRESS')} className="w-full">
-            Start job
+            {text(L.startJob)}
           </Button>
         )}
         {can('COMPLETED') && (
           <Button icon={CircleCheck} onClick={() => ask('COMPLETED')} className="w-full">
-            Mark as done
+            {text(L.markDone)}
           </Button>
         )}
-        {live && (
+        {live && other.phone && (
           <a href={`tel:${other.phone}`} className={buttonClass(hasActions ? 'secondary' : 'primary', 'md', 'w-full')}>
             <Phone size={18} strokeWidth={2} aria-hidden="true" />
             Call {other.full_name.split(' ')[0]}
@@ -290,7 +295,7 @@ export default function BookingDetail() {
         )}
         {can('CANCELLED') && (
           <Button variant="ghost" onClick={() => ask('CANCELLED')} className="w-full text-negative hover:bg-negative-bg">
-            Cancel booking
+            {text(L.cancelBooking)}
           </Button>
         )}
       </div>
@@ -315,10 +320,7 @@ export default function BookingDetail() {
       </Card>
 
       <Card className="mt-4 p-5 sm:p-6">
-        <Pill>
-          <CategoryIcon iconKey={b.job.category.icon_key} size={15} />
-          {b.job.category.name_en}
-        </Pill>
+        <CategoryPill category={b.job.category} />
         <p className="mt-4 text-control leading-7 whitespace-pre-line wrap-break-word text-fg">{b.job.description}</p>
         <div className="mt-6 border-t border-line pt-5">
           <Facts items={facts} />
@@ -344,8 +346,9 @@ export default function BookingDetail() {
       <ConfirmModal
         open={pending === 'COMPLETED'}
         onClose={() => setPending(null)}
-        title="Mark this job as done?"
-        confirmLabel="Mark as done"
+        title={text(L.markDoneTitle)}
+        cancelLabel={text(L.notNow)}
+        confirmLabel={text(L.markDone)}
         busy={busy === 'COMPLETED'}
         error={modalError}
         onConfirm={() => move('COMPLETED')}
@@ -354,18 +357,18 @@ export default function BookingDetail() {
       <ConfirmModal
         open={pending === 'CANCELLED'}
         onClose={() => setPending(null)}
-        title="Cancel this booking?"
-        confirmLabel="Cancel booking"
-        cancelLabel="Keep it"
+        title={text(L.cancelBookingTitle)}
+        confirmLabel={text(L.cancelBooking)}
+        cancelLabel={text(L.keepIt)}
         danger
         busy={busy === 'CANCELLED'}
         error={modalError}
         onConfirm={() => move('CANCELLED')}
       >
         <TextAreaField
-          label="Reason"
+          label={text(L.reason)}
           required
-          placeholder="Tell them why"
+          placeholder={customer ? L.tellThemWhy.en : both(L.tellThemWhy)}
           value={reason}
           onChange={(e) => {
             setReason(e.target.value)
