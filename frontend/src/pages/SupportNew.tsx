@@ -1,6 +1,6 @@
 import { CalendarCheck, Tag } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { FormAlert, SelectField, SubmitButton, TextAreaField, TextField } from '../components/form'
 import { useToast } from '../components/Toast'
 import { Card, PageHeader } from '../components/ui'
@@ -37,7 +37,14 @@ const BOOKING_TOPICS: SupportTopic[] = ['BOOKING', 'PAYMENT', 'SAFETY']
 export default function SupportNew() {
   const navigate = useNavigate()
   const toast = useToast()
-  const [values, setValues] = useState<Values>({ topic: '', subject: '', message: '', booking_id: '' })
+  // "Report a problem" on a booking opens this form with that booking chosen.
+  const about = /^[1-9]\d*$/.exec(useSearchParams()[0].get('booking') ?? '')?.[0] ?? ''
+  const [values, setValues] = useState<Values>({
+    topic: about ? 'BOOKING' : '',
+    subject: '',
+    message: '',
+    booking_id: about,
+  })
   const [errors, setErrors] = useState<Errors<Field>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -46,11 +53,20 @@ export default function SupportNew() {
 
   // The most recent bookings, to pick one from. Optional: the form works without them.
   useEffect(() => {
-    api
-      .bookings(1)
-      .then((p) => setBookings(p.items))
-      .catch(() => setBookings([]))
-  }, [])
+    let current = true
+    const recent = api.bookings(1).then((p) => p.items, () => [])
+    const chosen = about ? api.booking(Number(about)).catch(() => null) : Promise.resolve(null)
+    void Promise.all([recent, chosen]).then(([items, one]) => {
+      if (!current) return
+      // An older booking is not among the recent ones.
+      setBookings(one && !items.some((b) => b.booking_id === one.booking_id) ? [one, ...items] : items)
+      // Not theirs, or not loaded: leave it out rather than send an id they cannot see.
+      if (about && !one) setValues((v) => ({ ...v, booking_id: v.booking_id === about ? '' : v.booking_id }))
+    })
+    return () => {
+      current = false
+    }
+  }, [about])
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) => {
     const next = { ...values, [key]: value }

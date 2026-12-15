@@ -163,7 +163,15 @@ async def booked(
     steps = {
         "SCHEDULED": [],
         "IN_PROGRESS": [(hired, "IN_PROGRESS", None)],
-        "COMPLETED": [(hired, "IN_PROGRESS", None), (hired, "COMPLETED", None)],
+        "AWAITING_CONFIRMATION": [
+            (hired, "IN_PROGRESS", None),
+            (hired, "AWAITING_CONFIRMATION", None),
+        ],
+        "COMPLETED": [
+            (hired, "IN_PROGRESS", None),
+            (hired, "AWAITING_CONFIRMATION", None),
+            (customer, "COMPLETED", None),
+        ],
         "CANCELLED": [(customer, "CANCELLED", "Plans changed")],
     }[status]
     for acc, to, reason in steps:

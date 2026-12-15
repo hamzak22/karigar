@@ -14,7 +14,11 @@ JOB_CANCELLED: Final = "JOB_CANCELLED"
 BID_ACCEPTED: Final = "BID_ACCEPTED"
 BID_NOT_CHOSEN: Final = "BID_NOT_CHOSEN"
 BOOKING_STARTED: Final = "BOOKING_STARTED"
-BOOKING_COMPLETED: Final = "BOOKING_COMPLETED"
+BOOKING_DONE: Final = "BOOKING_DONE"  # to the customer: please confirm
+BOOKING_NOT_DONE: Final = "BOOKING_NOT_DONE"  # to the worker: sent back
+BOOKING_CONFIRMED: Final = "BOOKING_CONFIRMED"  # to the worker: completed
+BOOKING_COMPLETED: Final = "BOOKING_COMPLETED"  # to the customer: completed without them
+BOOKING_REOPENED: Final = "BOOKING_REOPENED"  # to both: by the team
 BOOKING_CANCELLED: Final = "BOOKING_CANCELLED"
 REVIEW_POSTED: Final = "REVIEW_POSTED"
 BID_WITHDRAWN: Final = "BID_WITHDRAWN"
@@ -39,8 +43,17 @@ def booking_started(title: str) -> str:
     return f"The worker has started: {title}"
 
 
+# The title goes last: it is the part that is cut when a message is too long.
+def booking_done(title: str) -> str:
+    return f"The worker says the work is done. Please confirm within 48 hours: {title}"
+
+
 def booking_completed(title: str) -> str:
-    return f"Work marked complete: {title}. Please leave a review."
+    return f"Your booking is now completed. Please leave a review: {title}"
+
+
+def booking_reopened(title: str) -> str:
+    return f"The Karigar team moved your booking back to in progress: {title}"
 
 
 def bid_withdrawn_moved(title: str) -> str:
@@ -78,6 +91,18 @@ def bid_accepted(title: str) -> str:
 
 def bid_not_chosen(title: str) -> str:
     return f"Is dafa bid qabool nahi hui. Another offer was chosen: {title}"
+
+
+def booking_not_done(title: str) -> str:
+    return f"Kaam abhi baqi hai. The customer says the work is not finished: {title}"
+
+
+def booking_confirmed(title: str) -> str:
+    return f"Kaam mukammal ho gaya! The booking is completed: {title}"
+
+
+def booking_reopened_worker(title: str) -> str:
+    return f"Kaam dobara jaari hai. The Karigar team moved it back to in progress: {title}"
 
 
 def booking_cancelled_by_customer(title: str) -> str:

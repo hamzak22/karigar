@@ -19,17 +19,21 @@ from app.schemas.auth import CityOut
 from app.schemas.bids import FeeType
 from app.schemas.catalog import Category
 
-BookingStatus = Literal["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
+BookingStatus = Literal[
+    "SCHEDULED", "IN_PROGRESS", "AWAITING_CONFIRMATION", "COMPLETED", "CANCELLED"
+]
 Side = Literal["CUSTOMER", "WORKER"]
 
-CancelReason = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
-]
+Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ReviewComment = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
 class StatusChangeIn(BaseModel):
-    """Move a booking along its lifecycle (BR-8). A cancellation needs a reason (REQ-LIFE-7)."""
+    """Move a booking along its lifecycle (BR-8). A cancellation needs a reason (REQ-LIFE-7).
+
+    So does IN_PROGRESS when the customer sends unfinished work back, but not when the worker
+    starts; that depends on the booking, so the service checks it.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -38,7 +42,7 @@ class StatusChangeIn(BaseModel):
 
     status: BookingStatus
     # validate_default: the checks below run even when `reason` is left out.
-    reason: CancelReason | None = Field(None, validate_default=True)
+    reason: Reason | None = Field(None, validate_default=True)
 
     @field_validator("reason", mode="before")
     @classmethod
@@ -47,12 +51,12 @@ class StatusChangeIn(BaseModel):
 
     @field_validator("reason")
     @classmethod
-    def _only_for_cancel(cls, value: str | None, info: ValidationInfo) -> str | None:
+    def _only_where_it_is_shown(cls, value: str | None, info: ValidationInfo) -> str | None:
         status = info.data.get("status")  # absent when status itself was invalid
         if status == "CANCELLED" and value is None:
             raise ValueError("Please say why you are cancelling")
-        if status is not None and status != "CANCELLED" and value is not None:
-            raise ValueError("A reason is only needed when cancelling")
+        if status not in (None, "CANCELLED", "IN_PROGRESS") and value is not None:
+            raise ValueError("A reason is only needed when cancelling or sending work back")
         return value
 
 
@@ -100,7 +104,9 @@ class BookingOut(BaseModel):
 
     `my_role` says which side the caller is on. `allowed_actions` lists the statuses the caller
     may move it to now (BR-8), so the client shows only valid buttons. `can_review` is true for
-    the customer of a completed booking that has no review yet (BR-9).
+    the customer of a completed booking that has no review yet (BR-9). `confirm_by` is set while the
+    work waits for the customer's confirmation: after it, the booking completes by itself.
+    `not_done_reason` is why the customer last sent the work back.
     """
 
     booking_id: int
@@ -109,6 +115,9 @@ class BookingOut(BaseModel):
     fee_type: FeeType
     created_at: datetime
     started_at: datetime | None
+    done_at: datetime | None  # when the worker last marked it done
+    confirm_by: datetime | None
+    not_done_reason: str | None
     completed_at: datetime | None
     cancelled_at: datetime | None
     cancelled_by: Side | None

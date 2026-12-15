@@ -115,7 +115,7 @@ async def test_tbd_6_finished_booking_and_review_stay(db_app, db_client, schema,
         assert res.json()["recent_reviews"][0]["customer_name"] == "Deleted user"
 
 
-@pytest.mark.parametrize("status", ["SCHEDULED", "IN_PROGRESS"])
+@pytest.mark.parametrize("status", ["SCHEDULED", "IN_PROGRESS", "AWAITING_CONFIRMATION"])
 @pytest.mark.parametrize("side", ["customer", "worker"])
 async def test_tbd_6_active_booking_stops_the_deletion(db_app, db_client, schema, status, side):
     b = await booked(db_client, status)

@@ -70,6 +70,7 @@ export const BID_STATUS: Record<BidStatus, [string, Tone]> = {
 export const BOOKING_STATUS: Record<BookingStatus, [string, Tone]> = {
   SCHEDULED: ['Scheduled', 'wait'],
   IN_PROGRESS: ['In progress', 'active'],
+  AWAITING_CONFIRMATION: ['To confirm', 'wait'],
   COMPLETED: ['Completed', 'done'],
   CANCELLED: ['Cancelled', 'off'],
 }
@@ -84,6 +85,7 @@ export const BID_LABEL: Record<BidStatus, Label> = {
 export const BOOKING_LABEL: Record<BookingStatus, Label> = {
   SCHEDULED: L.scheduled,
   IN_PROGRESS: L.inProgress,
+  AWAITING_CONFIRMATION: L.toConfirm,
   COMPLETED: L.completed,
   CANCELLED: L.cancelled,
 }

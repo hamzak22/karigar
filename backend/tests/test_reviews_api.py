@@ -57,7 +57,9 @@ async def test_br_13_average_is_kept_to_two_decimals_and_shown_to_one(db_client,
     assert (profile["avg_rating"], profile["rating_count"]) == (4.3, 3)
 
 
-@pytest.mark.parametrize("status", ["SCHEDULED", "IN_PROGRESS", "CANCELLED"])
+@pytest.mark.parametrize(
+    "status", ["SCHEDULED", "IN_PROGRESS", "AWAITING_CONFIRMATION", "CANCELLED"]
+)
 async def test_br_9_only_a_completed_booking_can_be_reviewed(db_client, schema, status):  # type: ignore[no-untyped-def]
     b = await booked(db_client, status=status)
     res = await _review(db_client, b.customer, b.booking_id)

@@ -66,7 +66,7 @@ async def _close_open_jobs(conn: Conn, done: Deletion) -> None:
     if active:
         raise Conflict(
             "ACTIVE_BOOKINGS",
-            f"This account has {active} booking(s) that are scheduled or in progress. "
+            f"This account has {active} booking(s) that are not finished. "
             "They must be completed or cancelled first.",
         )
     for job in jobs:

@@ -38,11 +38,15 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
     },
     {
       q: 'Can I cancel?',
-      a: 'An open job can be cancelled from its page, and any bids on it are withdrawn. A booking can be cancelled by either side while it is scheduled or in progress; you will be asked for a short reason.',
+      a: 'An open job can be cancelled from its page, and any bids on it are withdrawn. A booking can be cancelled by either side while it is scheduled or in progress; you will be asked for a short reason. Once the worker marks it as done, tap Not finished instead if there is work left.',
+    },
+    {
+      q: 'What if the worker says it’s done but it isn’t?',
+      a: 'Open the booking, tap Not finished and say what is left. It goes back to in progress and the worker is told. If you can’t agree, tap Report a problem on the booking. If you don’t answer within 48 hours, the booking completes by itself.',
     },
     {
       q: 'How do reviews work?',
-      a: 'Once the worker marks the booking as done, you can rate them from 1 to 5 stars and add a comment. Each booking gets one review.',
+      a: 'Once the booking is completed, you can rate them from 1 to 5 stars and add a comment. Each booking gets one review.',
     },
   ],
   working: [
@@ -60,11 +64,11 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
     },
     {
       q: 'What happens when my bid is accepted?',
-      a: 'You get a notification and the job moves to Bookings, where you will find the customer’s phone number and address. Tap Start job when you begin the work and Mark as done when it is finished.',
+      a: 'You get a notification and the job moves to Bookings, where you will find the customer’s phone number and address. Tap Start job when you begin the work and Mark as done when it is finished. The customer then confirms it; if they don’t answer within 48 hours, it completes by itself.',
     },
     {
       q: 'Why can’t I change my city?',
-      a: 'If you have a booking that is scheduled or in progress in your current city, finish or cancel it first. Your open bids in the old city are withdrawn when you move.',
+      a: 'If you have a booking in your current city that is not completed yet, finish or cancel it first. One you marked as done counts until the customer confirms it. Your open bids in the old city are withdrawn when you move.',
     },
     {
       q: 'How is my rating worked out?',

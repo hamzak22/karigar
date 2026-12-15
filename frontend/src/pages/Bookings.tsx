@@ -25,6 +25,7 @@ const TABS: { value: BookingStatus | ''; label: Label }[] = [
   { value: '', label: L.all },
   { value: 'SCHEDULED', label: L.scheduled },
   { value: 'IN_PROGRESS', label: L.inProgress },
+  { value: 'AWAITING_CONFIRMATION', label: L.toConfirm },
   { value: 'COMPLETED', label: L.completed },
   { value: 'CANCELLED', label: L.cancelled },
 ]

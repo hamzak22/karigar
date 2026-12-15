@@ -151,7 +151,8 @@ class Demo:
         job_id = await self.job(customer, trade, title, description, area)
         booking_id = await self.accept(customer, await self.bid(worker, job_id, amount, 60))
         await self.move(worker, booking_id, "IN_PROGRESS")
-        await self.move(worker, booking_id, "COMPLETED")
+        await self.move(worker, booking_id, "AWAITING_CONFIRMATION")
+        await self.move(customer, booking_id, "COMPLETED")
         if stars:
             review = ReviewIn(rating=stars, comment=comment)
             await reviews.submit(self.db, self.users[customer], booking_id, review)
@@ -263,6 +264,19 @@ async def build(db: Database, settings: Settings, password: str = DEFAULT_PASSWO
         2200,
         None,
     )
+
+    # Marked done by the worker: shows the customer's confirmation buttons.
+    job = await d.job(
+        "ayesha",
+        "Electrician",
+        "Replace a hall light",
+        "The old fitting is broken and a new one is ready to go up.",
+        "F-7",
+        1500,
+    )
+    booking = await d.accept("ayesha", await d.bid("tariq", job, 1400, 120))
+    await d.move("tariq", booking, "IN_PROGRESS")
+    await d.move("tariq", booking, "AWAITING_CONFIRMATION")
 
     # Scheduled, in progress and cancelled bookings.
     job = await d.job(

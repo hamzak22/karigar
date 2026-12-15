@@ -98,6 +98,7 @@ export const L = {
   // Bookings
   scheduled: l('Scheduled', 'Tay ho gaya'),
   inProgress: l('In progress', 'Kaam jaari'),
+  toConfirm: l('To confirm', 'Tasdeeq baqi'),
   completed: l('Completed', 'Mukammal'),
   cancelled: l('Cancelled', 'Cancel'),
   noBookings: l('No bookings yet', 'Abhi koi booking nahi'),
@@ -112,13 +113,21 @@ export const L = {
   startJob: l('Start job', 'Kaam shuru'),
   markDone: l('Mark as done', 'Ho gaya'),
   markDoneTitle: l('Mark this job as done?', 'Kya kaam mukammal ho gaya?'),
+  markDoneBody: l(
+    'The customer will be asked to confirm. You can’t cancel the booking after this',
+    'Customer se tasdeeq li jayegi. Is ke baad booking cancel nahi ho sakti',
+  ),
+  waitingForCustomer: l('Waiting for the customer to confirm', 'Customer ki tasdeeq ka intezaar hai'),
+  completesBy: l('If they don’t answer, it completes on', 'Jawab na mile to khud mukammal ho jayega'),
+  sentBack: l('The customer says it isn’t finished', 'Customer ke mutabiq kaam abhi baqi hai'),
+  reportProblem: l('Report a problem', 'Masla batayein'),
   cancelBooking: l('Cancel booking', 'Cancel karein'),
   cancelBookingTitle: l('Cancel this booking?', 'Kya aap booking cancel kar rahe hain?'),
   keepIt: l('Keep it', 'Rehne dein'),
   tellThemWhy: l('Tell them why', 'Customer ko wajah batayein'),
   errReason: l('Say why you are cancelling', 'Cancel karne ki wajah likhein'),
   toastStarted: l('Job started', 'Kaam shuru ho gaya'),
-  toastDone: l('Marked as done', 'Kaam mukammal ho gaya'),
+  toastDone: l('Sent to the customer to confirm', 'Customer ko tasdeeq ke liye bhej diya'),
   toastCancelled: l('Booking cancelled', 'Booking cancel ho gayi'),
 
   // Profile

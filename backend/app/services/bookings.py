@@ -2,10 +2,12 @@
 
 Rules: REQ-BOOK-1 to 7 (accept in one transaction: booking, bid statuses, job status,
 notifications), BR-6 (one booking per job), BR-7 (only an open job's pending bid), BR-8 (the
-transition table), BR-10 (phone and address only to the two parties), REQ-LIFE-1 to 8.
+transition table: the worker marks the work done, then the customer confirms it or 48 hours
+pass), BR-10 (phone and address only to the two parties), REQ-LIFE-1 to 8.
 """
 
-from typing import Final
+from datetime import timedelta
+from typing import Final, Literal
 
 from app.core.db import Conn, Database
 from app.core.errors import Conflict, Forbidden, NotFound, RuleViolation
@@ -13,6 +15,7 @@ from app.repositories import bids as bids_repo
 from app.repositories import bookings as repo
 from app.repositories import jobs as jobs_repo
 from app.repositories import notifications as notify
+from app.repositories import reviews as reviews_repo
 from app.schemas.auth import CityOut
 from app.schemas.bookings import (
     BookingJobOut,
@@ -32,10 +35,15 @@ from app.services import notification_templates as tpl
 # BR-8: the only allowed moves, and who may make each (guide section 4.2).
 TRANSITIONS: Final[dict[tuple[BookingStatus, BookingStatus], frozenset[Side]]] = {
     ("SCHEDULED", "IN_PROGRESS"): frozenset({"WORKER"}),
-    ("IN_PROGRESS", "COMPLETED"): frozenset({"WORKER"}),
+    ("IN_PROGRESS", "AWAITING_CONFIRMATION"): frozenset({"WORKER"}),
+    ("AWAITING_CONFIRMATION", "COMPLETED"): frozenset({"CUSTOMER"}),
+    ("AWAITING_CONFIRMATION", "IN_PROGRESS"): frozenset({"CUSTOMER"}),
     ("SCHEDULED", "CANCELLED"): frozenset({"WORKER", "CUSTOMER"}),
     ("IN_PROGRESS", "CANCELLED"): frozenset({"WORKER", "CUSTOMER"}),
 }
+# How long the customer has to answer before the work counts as confirmed. The notification
+# (notification_templates.booking_done) and the FAQ say 48 hours too.
+CONFIRM_WITHIN: Final = timedelta(hours=48)
 # REQ-LIFE-6: the job follows its booking once the booking ends.
 JOB_STATUS_AFTER: Final[dict[BookingStatus, str]] = {
     "COMPLETED": "COMPLETED",
@@ -81,6 +89,11 @@ def to_out(row: dict, me: int) -> BookingOut:
         fee_type=row["fee_type"],
         created_at=row["created_at"],
         started_at=row["started_at"],
+        done_at=row["done_at"],
+        confirm_by=(
+            row["done_at"] + CONFIRM_WITHIN if row["status"] == "AWAITING_CONFIRMATION" else None
+        ),
+        not_done_reason=row["not_done_reason"],
         completed_at=row["completed_at"],
         cancelled_at=row["cancelled_at"],
         cancelled_by=role_of(row, row["cancelled_by"]) if row["cancelled_by"] else None,
@@ -209,15 +222,39 @@ def _invalid_move(current: str, target: str) -> Conflict:
     elif target == "SCHEDULED":
         message = "A booking cannot go back to scheduled."
     elif current == target:
-        message = "The work has already started."
-    else:  # SCHEDULED -> COMPLETED
-        message = "Start the work before marking it complete."
+        message = (
+            "The work has already started."
+            if current == "IN_PROGRESS"
+            else "The work is already marked as done."
+        )
+    elif current == "AWAITING_CONFIRMATION":  # -> CANCELLED
+        message = "The work is marked as done, so the booking can no longer be cancelled."
+    elif current == "IN_PROGRESS":  # -> COMPLETED
+        message = "The worker has to mark the work as done first."
+    else:  # SCHEDULED -> AWAITING_CONFIRMATION or COMPLETED
+        message = "Start the work before marking it as done."
     return Conflict("INVALID_TRANSITION", message)
 
 
-def _not_your_move(target: str) -> Forbidden:
-    action = "start the work" if target == "IN_PROGRESS" else "mark the work complete"
+def _not_your_move(current: str, target: str) -> Forbidden:
+    if current == "AWAITING_CONFIRMATION":
+        return Forbidden("NOT_ALLOWED", "Only the customer can say whether the work is finished.")
+    action = "start the work" if target == "IN_PROGRESS" else "mark the work as done"
     return Forbidden("NOT_ALLOWED", f"Only the worker can {action}.")
+
+
+def _check_reason(current: str, data: StatusChangeIn) -> None:
+    """IN_PROGRESS needs a reason when work is sent back, and takes none when it starts. The
+    request model has checked the other moves."""
+    if data.status != "IN_PROGRESS":
+        return
+    if current == "AWAITING_CONFIRMATION" and data.reason is None:
+        message = "Please say what is not finished"
+    elif current == "SCHEDULED" and data.reason is not None:
+        message = "A reason is not needed to start the work"
+    else:
+        return
+    raise RuleViolation("VALIDATION_ERROR", message, fields={"reason": message})
 
 
 async def change_status(
@@ -241,7 +278,8 @@ async def change_status(
         if roles is None:
             raise _invalid_move(current, target)
         if role not in roles:
-            raise _not_your_move(target)
+            raise _not_your_move(current, target)
+        _check_reason(current, data)
 
         changed = await repo.change_status(
             conn,
@@ -255,7 +293,7 @@ async def change_status(
             raise RuntimeError("booking status changed under its lock")
         if target in JOB_STATUS_AFTER:
             await jobs_repo.set_status(conn, booking["job_id"], JOB_STATUS_AFTER[target])
-        await _notify_other_party(conn, booking, role, target)
+        await _notify_other_party(conn, booking, role, current, target)
         row = await repo.get(conn, booking_id)
 
     if row is None:
@@ -263,13 +301,19 @@ async def change_status(
     return to_out(row, user_id)
 
 
-async def _notify_other_party(conn: Conn, booking: dict, role: Side, target: str) -> None:
+async def _notify_other_party(
+    conn: Conn, booking: dict, role: Side, current: str, target: str
+) -> None:
     title = booking["title"]
-    if target == "IN_PROGRESS":
+    if current == "AWAITING_CONFIRMATION" and target == "IN_PROGRESS":
+        to, type_, message = booking["worker_id"], tpl.BOOKING_NOT_DONE, tpl.booking_not_done(title)
+    elif target == "IN_PROGRESS":
         to, type_, message = booking["customer_id"], tpl.BOOKING_STARTED, tpl.booking_started(title)
+    elif target == "AWAITING_CONFIRMATION":
+        to, type_, message = booking["customer_id"], tpl.BOOKING_DONE, tpl.booking_done(title)
     elif target == "COMPLETED":
-        to, type_ = booking["customer_id"], tpl.BOOKING_COMPLETED
-        message = tpl.booking_completed(title)
+        to, type_ = booking["worker_id"], tpl.BOOKING_CONFIRMED
+        message = tpl.booking_confirmed(title)
     elif role == "WORKER":  # cancelled by the worker
         to, type_ = booking["customer_id"], tpl.BOOKING_CANCELLED
         message = tpl.booking_cancelled_by_worker(title)
@@ -277,3 +321,69 @@ async def _notify_other_party(conn: Conn, booking: dict, role: Side, target: str
         to, type_ = booking["worker_id"], tpl.BOOKING_CANCELLED
         message = tpl.booking_cancelled_by_customer(title)
     await notify.add(conn, to, type_, message, "BOOKING", booking["booking_id"])
+
+
+# --- Completed without the customer -----------------------------------------------------------
+
+
+async def _tell_both_completed(conn: Conn, booking: dict) -> None:
+    title, ref = booking["title"], booking["booking_id"]
+    message = tpl.booking_completed(title)
+    await notify.add(conn, booking["customer_id"], tpl.BOOKING_COMPLETED, message, "BOOKING", ref)
+    message = tpl.booking_confirmed(title)
+    await notify.add(conn, booking["worker_id"], tpl.BOOKING_CONFIRMED, message, "BOOKING", ref)
+
+
+async def complete_overdue(db: Database, batch: int = 100) -> int:
+    """Complete the bookings whose customer did not answer within CONFIRM_WITHIN, and tell both
+    sides. Returns how many. Safe to run at the same time as itself or as any status change."""
+    total = 0
+    while True:
+        async with db.transaction() as conn:
+            rows = await repo.complete_overdue(conn, CONFIRM_WITHIN, batch)
+            for row in rows:
+                await jobs_repo.set_status(conn, row["job_id"], "COMPLETED")
+                await _tell_both_completed(conn, row)
+        total += len(rows)
+        if len(rows) < batch:
+            return total
+
+
+async def settle(
+    db: Database,
+    booking_id: int,
+    target: Literal["COMPLETED", "IN_PROGRESS"],
+    *,
+    dry_run: bool = False,
+) -> tuple[str, str]:
+    """The team decides when the two sides disagree (scripts/settle_booking.py; no endpoint).
+
+    COMPLETED from in progress or waiting; IN_PROGRESS from waiting, or from completed while
+    there is no review. Returns the old status and the job's title. With `dry_run` everything
+    runs and is then rolled back.
+    """
+    async with db.connection() as conn, conn.transaction(force_rollback=dry_run):
+        booking = await repo.lock(conn, booking_id)
+        if booking is None:
+            raise booking_not_found()
+        current, title = booking["status"], booking["title"]
+        allowed = {
+            "COMPLETED": ("IN_PROGRESS", "AWAITING_CONFIRMATION"),
+            "IN_PROGRESS": ("AWAITING_CONFIRMATION", "COMPLETED"),
+        }[target]
+        if current not in allowed:
+            raise Conflict("INVALID_TRANSITION", f"A {current} booking cannot become {target}.")
+        if current == "COMPLETED" and await reviews_repo.exists_for_booking(conn, booking_id):
+            raise Conflict("ALREADY_REVIEWED", "This booking has a review, so it stays completed.")
+
+        await repo.change_status(conn, booking_id, current, target)
+        await jobs_repo.set_status(conn, booking["job_id"], target)
+        if target == "COMPLETED":
+            await _tell_both_completed(conn, booking)
+        else:
+            for to, message in (
+                (booking["customer_id"], tpl.booking_reopened(title)),
+                (booking["worker_id"], tpl.booking_reopened_worker(title)),
+            ):
+                await notify.add(conn, to, tpl.BOOKING_REOPENED, message, "BOOKING", booking_id)
+    return current, title

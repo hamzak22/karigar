@@ -233,7 +233,7 @@ export interface MyBid {
 
 // ---- F6 to F8 bookings and reviews ----
 
-export type BookingStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type BookingStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'AWAITING_CONFIRMATION' | 'COMPLETED' | 'CANCELLED'
 
 export interface Party {
   user_id: number
@@ -248,6 +248,9 @@ export interface Booking {
   fee_type: FeeType
   created_at: string
   started_at: string | null
+  done_at: string | null // when the worker last marked it done
+  confirm_by: string | null // set while it waits for the customer; then it completes by itself
+  not_done_reason: string | null // why the customer last sent it back
   completed_at: string | null
   cancelled_at: string | null
   cancelled_by: Role | null

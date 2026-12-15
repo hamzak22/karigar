@@ -18,6 +18,8 @@ const SCREENS: { name: string; path: string; as?: string; resolve?: string }[] =
   { name: 'worker profile', path: '/workers/:me', as: WORKER },
   { name: 'bookings', path: '/bookings', as: CUSTOMER },
   { name: 'booking to review', path: '/bookings/:id', as: CUSTOMER, resolve: 'Wardrobe door repair' },
+  { name: 'booking to confirm', path: '/bookings/:id', as: CUSTOMER, resolve: 'Replace a hall light' },
+  { name: 'booking waiting for the customer', path: '/bookings/:id', as: 'tariq.demo@example.com', resolve: 'Replace a hall light' },
   { name: 'notifications', path: '/notifications', as: CUSTOMER },
   { name: 'account', path: '/account', as: CUSTOMER },
   { name: 'help', path: '/help', as: CUSTOMER },

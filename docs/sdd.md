@@ -108,7 +108,7 @@ Pakistan time.
 | BR-4 | One bid per worker per job | `one_bid_per_worker` |
 | BR-5 | Only the customer sees the bids on a job | Service only |
 | BR-6, BR-7 | Only a pending bid on an open job can be accepted, once | `one_booking_per_job`, `one_booking_per_bid` |
-| BR-8 | Only the four allowed booking changes | `started_recorded`, `completed_recorded`, `cancel_recorded` check the dates and reasons |
+| BR-8 (revised) | Only the six allowed booking changes; the worker marks the work done and the customer confirms it | `started_recorded`, `done_recorded`, `completed_recorded`, `cancel_recorded` check the dates and reasons |
 | BR-9 | One review, only for a completed booking | `one_review_per_booking` |
 | BR-10 | Phone numbers and the street address stay hidden until there is a booking | Service only; the search view has no phone column |
 | BR-12 | A direct request needs a worker with that trade, in that city, who is not offline | Service only |
@@ -205,15 +205,23 @@ the `one_booking_per_job` constraint would still stop the second booking.
 stateDiagram-v2
   [*] --> SCHEDULED: customer accepts a bid
   SCHEDULED --> IN_PROGRESS: worker starts
-  IN_PROGRESS --> COMPLETED: worker finishes
+  IN_PROGRESS --> AWAITING_CONFIRMATION: worker marks it done
+  AWAITING_CONFIRMATION --> COMPLETED: customer confirms, or 48 hours pass
+  AWAITING_CONFIRMATION --> IN_PROGRESS: customer says it is not finished, with a reason
   SCHEDULED --> CANCELLED: either side, with a reason
   IN_PROGRESS --> CANCELLED: either side, with a reason
   COMPLETED --> [*]
   CANCELLED --> [*]
 ```
 
-The four allowed changes are listed in one table in the code, and nowhere else. When a booking is
+The six allowed changes are listed in one table in the code, and nowhere else. When a booking is
 completed or cancelled, its job gets the same status.
+
+The worker cannot complete a booking alone. If the customer does not answer within 48 hours, the
+booking completes by itself, so a silent customer cannot hold it open; they can still leave a review.
+The running API looks for such bookings at startup and every five minutes (`app/sweeper.py`), so on a
+server that sleeps when idle this happens when it next wakes. If the two sides cannot agree, either
+can report a problem from the booking, and the team settles it with `scripts/settle_booking.py`.
 
 ### 5.3 Jobs and bids
 
@@ -344,6 +352,9 @@ These need to go into SRS revision 1.1.
 
 - **BR-1** fixed one role at sign-up. Now every account can hire, and worker mode can be turned on at
   any time.
+- **BR-8** let the worker complete a booking alone. Now the customer confirms the work or sends it
+  back, and it completes by itself after 48 hours. This adds the status `AWAITING_CONFIRMATION` and
+  the columns `bookings.done_at` and `bookings.not_done_reason`.
 - **Fig. 8 (data model)** lacks `jobs.cancel_note` (REQ-JOB-5) and `bookings.cancelled_at`
   (REQ-LIFE-7). Both were added, and so were `users.deleted_at` and the `support_tickets` table.
 - **Table 6 (endpoints)** lacks `GET /jobs/{id}` and `GET /auth/me`, which the screens need. Changing

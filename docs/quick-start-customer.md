@@ -35,11 +35,17 @@ number, and they see your number and address.
 ## 4. On the day
 
 Call the worker from the booking page to agree a time. They mark the job as started, and as done when
-they finish. You pay the worker directly, at the price you accepted: Karigar does not take payments.
+they finish.
+
+When you are told the work is done, open the booking and tap **Confirm completion**. If there is work
+left, tap **Not finished** and say what: the worker is told and the job stays open. If you do not
+answer within 48 hours, the booking completes by itself.
+
+You pay the worker directly, at the price you accepted: Karigar does not take payments.
 
 ## 5. Leave a review
 
-When the job is marked as done, open it under **Bookings** and give 1 to 5 stars.
+When the booking is completed, open it under **Bookings** and give 1 to 5 stars.
 
 <img src="images/customer-review.png" alt="The review form with five stars and a comment box" width="270">
 

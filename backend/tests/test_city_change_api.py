@@ -110,8 +110,12 @@ async def test_an_active_booking_blocks_the_move(db_client, schema):
     ]
     assert ("PENDING",) in sql(schema, "SELECT status FROM bids WHERE job_id = %s", other["job_id"])
 
-    for step in ("IN_PROGRESS", "COMPLETED"):
+    for step in ("IN_PROGRESS", "AWAITING_CONFIRMATION"):
         assert (await change_status(db_client, b.worker, b.booking_id, step)).status_code == 200
+    # Done, but the customer may still send it back.
+    assert (await _move(db_client, b.worker, LAHORE)).status_code == 409
+    res = await change_status(db_client, b.customer, b.booking_id, "COMPLETED")
+    assert res.status_code == 200
     assert (await _move(db_client, b.worker, LAHORE)).status_code == 200  # finished: free to go
 
 

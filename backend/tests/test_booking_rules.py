@@ -28,7 +28,8 @@ def test_status_change_reason_rules():
     for bad in (
         {"status": "CANCELLED"},
         {"status": "CANCELLED", "reason": ""},
-        {"status": "IN_PROGRESS", "reason": "Why"},
+        {"status": "AWAITING_CONFIRMATION", "reason": "Why"},
+        {"status": "COMPLETED", "reason": "Why"},
         {"status": "CANCELLED", "reason": "x" * 201},
         {"status": "SCHEDULED", "extra": 1},
     ):
@@ -49,10 +50,12 @@ def test_review_in_rules():
             ReviewIn.model_validate(bad)
 
 
-def test_br_8_transition_table_has_exactly_four_moves():
+def test_br_8_transition_table_has_exactly_six_moves():
     assert set(TRANSITIONS) == {
         ("SCHEDULED", "IN_PROGRESS"),
-        ("IN_PROGRESS", "COMPLETED"),
+        ("IN_PROGRESS", "AWAITING_CONFIRMATION"),
+        ("AWAITING_CONFIRMATION", "COMPLETED"),
+        ("AWAITING_CONFIRMATION", "IN_PROGRESS"),
         ("SCHEDULED", "CANCELLED"),
         ("IN_PROGRESS", "CANCELLED"),
     }
@@ -63,8 +66,10 @@ def test_br_8_transition_table_has_exactly_four_moves():
     [
         ("SCHEDULED", "WORKER", ["IN_PROGRESS", "CANCELLED"]),
         ("SCHEDULED", "CUSTOMER", ["CANCELLED"]),
-        ("IN_PROGRESS", "WORKER", ["COMPLETED", "CANCELLED"]),
+        ("IN_PROGRESS", "WORKER", ["AWAITING_CONFIRMATION", "CANCELLED"]),
         ("IN_PROGRESS", "CUSTOMER", ["CANCELLED"]),
+        ("AWAITING_CONFIRMATION", "WORKER", []),
+        ("AWAITING_CONFIRMATION", "CUSTOMER", ["COMPLETED", "IN_PROGRESS"]),
         ("COMPLETED", "WORKER", []),
         ("CANCELLED", "CUSTOMER", []),
     ],
@@ -81,6 +86,10 @@ def test_allowed_actions(status, role, expected):  # type: ignore[no-untyped-def
         ("IN_PROGRESS", "SCHEDULED", "go back"),
         ("IN_PROGRESS", "IN_PROGRESS", "already started"),
         ("SCHEDULED", "COMPLETED", "Start the work"),
+        ("SCHEDULED", "AWAITING_CONFIRMATION", "Start the work"),
+        ("IN_PROGRESS", "COMPLETED", "worker has to"),
+        ("AWAITING_CONFIRMATION", "AWAITING_CONFIRMATION", "already marked"),
+        ("AWAITING_CONFIRMATION", "CANCELLED", "no longer be cancelled"),
     ],
 )
 def test_invalid_moves_explain_themselves(current, target, words):  # type: ignore[no-untyped-def]
@@ -100,6 +109,9 @@ def test_worker_messages_carry_roman_urdu():
         tpl.bid_accepted("Fix tap"): "qabool ho gayi",
         tpl.bid_not_chosen("Fix tap"): "qabool nahi hui",
         tpl.booking_cancelled_by_customer("Fix tap"): "cancel ho gayi",
+        tpl.booking_not_done("Fix tap"): "abhi baqi",
+        tpl.booking_confirmed("Fix tap"): "mukammal",
+        tpl.booking_reopened_worker("Fix tap"): "dobara jaari",
         tpl.review_posted(5, "Fix tap"): "review mila",
     }
     for message, phrase in phrases.items():

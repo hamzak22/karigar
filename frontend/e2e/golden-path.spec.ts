@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { register, unique } from './helpers'
 
-test('REQ-AUTH-10 REQ-BOOK-6 BR-10 NFR-SAF-3 golden path: register, post, bid, accept, start, complete, review', async ({
+test('REQ-AUTH-10 REQ-BOOK-6 BR-10 NFR-SAF-3 golden path: register, post, bid, accept, start, mark done, send back, confirm, review', async ({
   browser,
 }, info) => {
   test.setTimeout(90_000)
@@ -73,8 +73,25 @@ test('REQ-AUTH-10 REQ-BOOK-6 BR-10 NFR-SAF-3 golden path: register, post, bid, a
     await expect(worker.getByRole('button', { name: 'Mark as done' })).toHaveCount(0)
   })
 
-  await test.step('the customer leaves a review', async () => {
+  await test.step('the customer sends it back, and the worker finishes again', async () => {
     await customer.reload()
+    await expect(customer.getByRole('button', { name: 'Submit review' })).toHaveCount(0)
+    await customer.getByRole('button', { name: 'Not finished' }).click()
+    const dialog = customer.getByRole('dialog', { name: 'What isn’t finished?' })
+    await dialog.getByRole('textbox').fill('It still drips.')
+    await dialog.getByRole('button', { name: 'Send back' }).click()
+    await expect(customer.getByRole('button', { name: 'Not finished' })).toHaveCount(0)
+    await worker.reload()
+    await expect(worker.getByText('It still drips.')).toBeVisible()
+    await worker.getByRole('button', { name: 'Mark as done' }).click()
+    await worker.getByRole('dialog').getByRole('button', { name: 'Mark as done' }).click()
+    await expect(worker.getByText(/Waiting for the customer to confirm/)).toBeVisible()
+  })
+
+  await test.step('the customer confirms and leaves a review', async () => {
+    await customer.reload()
+    await customer.getByRole('button', { name: 'Confirm completion' }).click()
+    await customer.getByRole('dialog').getByRole('button', { name: 'Confirm completion' }).click()
     await customer.getByRole('radio', { name: '5 stars' }).click()
     await customer.getByRole('textbox', { name: 'Comment' }).fill('Quick and tidy.')
     await customer.getByRole('button', { name: 'Submit review' }).click()

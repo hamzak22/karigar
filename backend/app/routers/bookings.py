@@ -63,7 +63,8 @@ async def change_booking_status(
     user: TokenClaims = Depends(current_user),
     db: Database = Depends(get_db),
 ) -> BookingOut:
-    """Start (worker), complete (worker) or cancel (either side, with a reason)."""
+    """Start, or mark the work done (worker); confirm it, or send it back with a reason
+    (customer); cancel before that (either side, with a reason)."""
     return await service.change_status(db, user.user_id, booking_id, data)
 
 

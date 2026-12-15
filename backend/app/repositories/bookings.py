@@ -1,6 +1,8 @@
 """Bookings: SQL only (NFR-MNT-1). Reads return everything one party needs to see, including
 the other party's phone and the job address, which only the two parties ever receive (BR-10)."""
 
+from datetime import timedelta
+
 from psycopg import errors
 
 from app.core.db import Conn
@@ -8,7 +10,8 @@ from app.core.errors import Conflict
 
 _BOOKING = """
 SELECT bk.booking_id, bk.status, bk.agreed_price, bk.fee_type, bk.created_at, bk.started_at,
-       bk.completed_at, bk.cancelled_at, bk.cancelled_by, bk.cancel_reason,
+       bk.done_at, bk.not_done_reason, bk.completed_at,
+       bk.cancelled_at, bk.cancelled_by, bk.cancel_reason,
        bk.customer_id, cu.full_name AS customer_name, cu.phone AS customer_phone,
        bk.worker_id, wu.full_name AS worker_name, wu.phone AS worker_phone,
        j.job_id, j.title, j.description, j.area, j.address_detail,
@@ -23,6 +26,9 @@ JOIN users cu ON cu.user_id = bk.customer_id
 JOIN users wu ON wu.user_id = bk.worker_id
 LEFT JOIN reviews r ON r.booking_id = bk.booking_id
 """
+
+# Neither finished nor cancelled: someone is still counting on it.
+_ACTIVE = "('SCHEDULED', 'IN_PROGRESS', 'AWAITING_CONFIRMATION')"
 
 
 async def insert_booking(
@@ -80,18 +86,18 @@ async def list_for_user(
 
 
 async def active_outside_city(conn: Conn, worker_id: int, city_id: int) -> str | None:
-    """The city of one of the worker's SCHEDULED or IN_PROGRESS bookings outside `city_id`,
+    """The city of one of the worker's active bookings outside `city_id`,
     or None if there is none."""
     cur = await conn.execute(
-        """
+        f"""
         SELECT c.name
         FROM bookings bk
         JOIN jobs j ON j.job_id = bk.job_id
         JOIN cities c ON c.city_id = j.city_id
-        WHERE bk.worker_id = %s AND bk.status IN ('SCHEDULED', 'IN_PROGRESS')
+        WHERE bk.worker_id = %s AND bk.status IN {_ACTIVE}
           AND j.city_id <> %s
         LIMIT 1
-        """,
+        """,  # noqa: S608 - constant SQL
         (worker_id, city_id),
     )
     row = await cur.fetchone()
@@ -99,10 +105,12 @@ async def active_outside_city(conn: Conn, worker_id: int, city_id: int) -> str |
 
 
 async def count_active(conn: Conn, user_id: int) -> int:
-    """The user's SCHEDULED and IN_PROGRESS bookings, on either side."""
+    """The user's active bookings, on either side."""
     cur = await conn.execute(
-        "SELECT count(*) AS n FROM bookings WHERE (customer_id = %(me)s OR worker_id = %(me)s) "
-        "AND status IN ('SCHEDULED', 'IN_PROGRESS')",
+        f"""
+        SELECT count(*) AS n FROM bookings
+        WHERE (customer_id = %(me)s OR worker_id = %(me)s) AND status IN {_ACTIVE}
+        """,  # noqa: S608 - constant SQL
         {"me": user_id},
     )
     row = await cur.fetchone()
@@ -135,6 +143,7 @@ async def change_status(
 ) -> bool:
     """Move a booking from one status to the next and stamp the time (REQ-LIFE-1 to 7).
 
+    Sending work back keeps the first start time, and so does reopening a completed booking.
     The `status = from_status` guard makes a stale change update nothing (returns False).
     """
     cur = await conn.execute(
@@ -142,7 +151,12 @@ async def change_status(
         UPDATE bookings
         SET status        = %(to)s::booking_status,
             started_at    = CASE WHEN %(start)s THEN now() ELSE started_at END,
-            completed_at  = CASE WHEN %(complete)s THEN now() ELSE completed_at END,
+            done_at       = CASE WHEN %(done)s THEN now() WHEN %(back)s THEN NULL
+                                 ELSE done_at END,
+            not_done_reason = CASE WHEN %(back)s THEN %(reason)s::text
+                                   ELSE not_done_reason END,
+            completed_at  = CASE WHEN %(complete)s THEN now() WHEN %(back)s THEN NULL
+                                 ELSE completed_at END,
             cancelled_at  = CASE WHEN %(cancel)s THEN now() ELSE cancelled_at END,
             cancelled_by  = CASE WHEN %(cancel)s THEN %(by)s::bigint ELSE cancelled_by END,
             cancel_reason = CASE WHEN %(cancel)s THEN %(reason)s::text ELSE cancel_reason END
@@ -153,7 +167,9 @@ async def change_status(
             "id": booking_id,
             "from": from_status,
             "to": to_status,
-            "start": to_status == "IN_PROGRESS",
+            "start": from_status == "SCHEDULED" and to_status == "IN_PROGRESS",
+            "back": from_status != "SCHEDULED" and to_status == "IN_PROGRESS",
+            "done": to_status == "AWAITING_CONFIRMATION",
             "complete": to_status == "COMPLETED",
             "cancel": to_status == "CANCELLED",
             "by": cancelled_by,
@@ -161,3 +177,23 @@ async def change_status(
         },
     )
     return await cur.fetchone() is not None
+
+
+async def complete_overdue(conn: Conn, waited: timedelta, limit: int) -> list[dict]:
+    """Complete bookings marked done at least `waited` ago, skipping any being changed now."""
+    cur = await conn.execute(
+        """
+        UPDATE bookings bk
+        SET status = 'COMPLETED', completed_at = now()
+        FROM jobs j
+        WHERE j.job_id = bk.job_id AND bk.booking_id IN (
+            SELECT booking_id FROM bookings
+            WHERE status = 'AWAITING_CONFIRMATION' AND done_at <= now() - %s
+            ORDER BY done_at
+            LIMIT %s
+            FOR UPDATE SKIP LOCKED)
+        RETURNING bk.booking_id, bk.job_id, bk.customer_id, bk.worker_id, j.title
+        """,
+        (waited, limit),
+    )
+    return await cur.fetchall()

@@ -1,4 +1,4 @@
-import { Check, CircleCheck, Phone, Play, Star } from 'lucide-react'
+import { Check, CircleCheck, Phone, Play, Star, Undo2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { Bilingual } from '../components/Bilingual'
@@ -209,16 +209,25 @@ export default function BookingDetail() {
       if (!r) return setReasonError(text(L.errReason))
       if (r.length > 200) return setReasonError('At most 200 characters')
     }
+    const sendingBack = status === 'IN_PROGRESS' && b?.status === 'AWAITING_CONFIRMATION'
+    if (sendingBack && !reason.trim()) return setReasonError('Say what is not finished')
     setBusy(status)
     setModalError(null)
     try {
       const updated = await api.changeBookingStatus(id, {
         status,
-        ...(status === 'CANCELLED' ? { reason: reason.trim() } : {}),
+        ...(status === 'CANCELLED' || sendingBack ? { reason: reason.trim() } : {}),
       })
       booking.set(updated)
       setPending(null)
-      toast(text(status === 'IN_PROGRESS' ? L.toastStarted : status === 'COMPLETED' ? L.toastDone : L.toastCancelled))
+      if (sendingBack) toast('Sent back to the worker')
+      else if (status === 'COMPLETED') toast('Job completed')
+      else
+        toast(
+          text(
+            status === 'IN_PROGRESS' ? L.toastStarted : status === 'AWAITING_CONFIRMATION' ? L.toastDone : L.toastCancelled,
+          ),
+        )
     } catch (err) {
       if (err instanceof ApiError && err.fields.reason) {
         setReasonError(err.fields.reason)
@@ -243,12 +252,13 @@ export default function BookingDetail() {
 
   const [, tone] = BOOKING_STATUS[b.status]
   const other = customer ? b.worker : b.customer
-  const live = b.status === 'SCHEDULED' || b.status === 'IN_PROGRESS'
+  const waiting = b.status === 'AWAITING_CONFIRMATION'
+  const live = waiting || b.status === 'SCHEDULED' || b.status === 'IN_PROGRESS'
   const can = (s: BookingStatus) => b.allowed_actions.includes(s)
 
   const facts: [string, ReactNode, 'wide'?][] = [[text(L.location), `${b.job.area}, ${b.job.city.name}`]]
   if (b.job.address_detail) facts.push([text(L.address), b.job.address_detail])
-  const hasActions = can('IN_PROGRESS') || can('COMPLETED') || can('CANCELLED')
+  const hasActions = b.allowed_actions.length > 0
 
   const side = (
     <Card className="p-5">
@@ -277,14 +287,25 @@ export default function BookingDetail() {
       </div>
 
       <div className="mt-5 flex flex-col gap-2">
-        {can('IN_PROGRESS') && (
+        {can('IN_PROGRESS') && !waiting && (
           <Button icon={Play} busy={busy === 'IN_PROGRESS'} onClick={() => move('IN_PROGRESS')} className="w-full">
             {text(L.startJob)}
           </Button>
         )}
+        {can('AWAITING_CONFIRMATION') && (
+          <Button icon={CircleCheck} onClick={() => ask('AWAITING_CONFIRMATION')} className="w-full">
+            {text(L.markDone)}
+          </Button>
+        )}
+        {/* Only the customer gets these two. */}
         {can('COMPLETED') && (
           <Button icon={CircleCheck} onClick={() => ask('COMPLETED')} className="w-full">
-            {text(L.markDone)}
+            Confirm completion
+          </Button>
+        )}
+        {can('IN_PROGRESS') && waiting && (
+          <Button variant="secondary" icon={Undo2} onClick={() => ask('IN_PROGRESS')} className="w-full">
+            Not finished
           </Button>
         )}
         {live && other.phone && (
@@ -297,6 +318,11 @@ export default function BookingDetail() {
           <Button variant="ghost" onClick={() => ask('CANCELLED')} className="w-full text-negative hover:bg-negative-bg">
             {text(L.cancelBooking)}
           </Button>
+        )}
+        {b.status !== 'SCHEDULED' && (
+          <Link to={`/help/new?booking=${b.booking_id}`} className={`${textLink} mt-2 self-center text-sm`}>
+            {text(L.reportProblem)}
+          </Link>
         )}
       </div>
     </Card>
@@ -316,6 +342,26 @@ export default function BookingDetail() {
           </p>
         ) : (
           <Steps b={b} />
+        )}
+        {waiting && (
+          <div className="mt-5 border-t border-line pt-4 text-control">
+            <p className="font-semibold">
+              {customer ? 'The worker says the job is done. Is it finished?' : both(L.waitingForCustomer)}
+            </p>
+            {b.confirm_by && (
+              <p className="mt-1 text-sm text-fg-2">
+                {customer ? 'If you don’t answer, it completes on' : both(L.completesBy)}
+                {customer ? ' ' : ': '}
+                {when(b.confirm_by)}
+              </p>
+            )}
+          </div>
+        )}
+        {b.status === 'IN_PROGRESS' && b.not_done_reason && (
+          <div className="mt-5 border-t border-line pt-4 text-control">
+            <p className="font-semibold">{customer ? 'You said it isn’t finished' : both(L.sentBack)}</p>
+            <p className="mt-1 wrap-break-word text-fg-2">{b.not_done_reason}</p>
+          </div>
         )}
       </Card>
 
@@ -344,15 +390,56 @@ export default function BookingDetail() {
       <DetailLayout main={main} side={side} />
 
       <ConfirmModal
-        open={pending === 'COMPLETED'}
+        open={pending === 'AWAITING_CONFIRMATION'}
         onClose={() => setPending(null)}
         title={text(L.markDoneTitle)}
         cancelLabel={text(L.notNow)}
         confirmLabel={text(L.markDone)}
+        busy={busy === 'AWAITING_CONFIRMATION'}
+        error={modalError}
+        onConfirm={() => move('AWAITING_CONFIRMATION')}
+      >
+        <p className="text-control text-fg-2">{text(L.markDoneBody)}</p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={pending === 'COMPLETED'}
+        onClose={() => setPending(null)}
+        title="Is the job finished?"
+        cancelLabel="Not now"
+        confirmLabel="Confirm completion"
         busy={busy === 'COMPLETED'}
         error={modalError}
         onConfirm={() => move('COMPLETED')}
-      />
+      >
+        <p className="text-control text-fg-2">This closes the booking and can’t be undone. You can then leave a review.</p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={pending === 'IN_PROGRESS'}
+        onClose={() => setPending(null)}
+        title="What isn’t finished?"
+        cancelLabel="Not now"
+        confirmLabel="Send back"
+        busy={busy === 'IN_PROGRESS'}
+        error={modalError}
+        onConfirm={() => move('IN_PROGRESS')}
+      >
+        <TextAreaField
+          label="What is left to do"
+          required
+          placeholder="The worker will see this"
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value)
+            setReasonError(undefined)
+          }}
+          error={reasonError}
+          maxLength={200}
+          rows={2}
+          autoFocus
+        />
+      </ConfirmModal>
 
       <ConfirmModal
         open={pending === 'CANCELLED'}

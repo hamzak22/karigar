@@ -162,7 +162,7 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
 - **For a worker** it is also where they work (BR-3, BR-12). One transaction, with the worker
   profile locked `FOR UPDATE` (`services/auth.update_account` → `workers.leave_city`):
   - an unknown city → 422 `UNKNOWN_CITY`; the same city → nothing happens;
-  - a SCHEDULED or IN_PROGRESS booking as the worker on a job in another city → 409
+  - a SCHEDULED, IN_PROGRESS or AWAITING_CONFIRMATION booking as the worker on a job in another city → 409
     `ACTIVE_BOOKINGS` (finish or cancel it first), and nothing changes;
   - open jobs left behind are locked `FOR UPDATE` first, then: pending bids there become
     REJECTED and the customer gets `BID_WITHDRAWN`; open direct requests there are declined
@@ -279,18 +279,25 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
   | From → to | Who |
   | --- | --- |
   | SCHEDULED → IN_PROGRESS | worker |
-  | IN_PROGRESS → COMPLETED | worker |
+  | IN_PROGRESS → AWAITING_CONFIRMATION | worker |
+  | AWAITING_CONFIRMATION → COMPLETED | customer |
+  | AWAITING_CONFIRMATION → IN_PROGRESS | customer |
   | SCHEDULED → CANCELLED | either |
   | IN_PROGRESS → CANCELLED | either |
 
   - A pair not in the table → 409 `INVALID_TRANSITION`, with a message for the case.
   - An allowed pair for the wrong side → 403 `NOT_ALLOWED`.
-  - `reason` is required (1 to 200 characters, trimmed) for CANCELLED and refused otherwise;
+  - `reason` is required (1 to 200 characters, trimmed) for CANCELLED and for sending work back
+    (AWAITING_CONFIRMATION → IN_PROGRESS, kept as `not_done_reason`), and refused otherwise;
     errors are reported under field `reason`.
 - The booking row is locked `FOR UPDATE`, and the UPDATE also checks the old status.
 - COMPLETED and CANCELLED set the job to the same status; the job's `cancel_note` stays null.
-- Notifications (ref BOOKING) go to the other party: `BOOKING_STARTED`, `BOOKING_COMPLETED`,
-  `BOOKING_CANCELLED`.
+- Notifications (ref BOOKING) go to the other party: `BOOKING_STARTED`, `BOOKING_DONE`,
+  `BOOKING_NOT_DONE`, `BOOKING_CONFIRMED`, `BOOKING_CANCELLED`.
+- `complete_overdue` completes bookings 48 hours after `done_at` (`CONFIRM_WITHIN`), and sends
+  `BOOKING_COMPLETED` to the customer and `BOOKING_CONFIRMED` to the worker. `app/sweeper.py` runs it
+  at startup and every 5 minutes; rows locked by another process are skipped.
+- `settle` is for the team (`scripts/settle_booking.py`): complete, or reopen if there is no review.
 
 ### Reviews (F8)
 
@@ -343,7 +350,7 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
 - No endpoint: the team runs `scripts/delete_account.py <email> [--confirm]`. The FAQ tells users to
   ask through a support request.
 - `services/accounts.delete_account`, one transaction, locks the profile, then the user row, then
-  the open jobs involved. A SCHEDULED or IN_PROGRESS booking on either side → `ACTIVE_BOOKINGS`.
+  the open jobs involved. A SCHEDULED, IN_PROGRESS or AWAITING_CONFIRMATION booking on either side → `ACTIVE_BOOKINGS`.
 - Own open jobs are cancelled, direct requests to them declined and their pending bids withdrawn,
   with the usual notifications to the other side.
 - The `users` row stays: name "Deleted user", e-mail `deleted-<id>@deleted.invalid`, `phone` NULL,
@@ -410,7 +417,7 @@ with a short Roman Urdu phrase. Use it for every new notification.
   - `job_status` (OPEN, IN_PROGRESS, COMPLETED, CANCELLED)
   - `fee_type` (FLAT, HOURLY)
   - `bid_status` (PENDING, ACCEPTED, REJECTED)
-  - `booking_status` (SCHEDULED, IN_PROGRESS, COMPLETED, CANCELLED)
+  - `booking_status` (SCHEDULED, IN_PROGRESS, AWAITING_CONFIRMATION (`006`), COMPLETED, CANCELLED)
 - **Tables:**
   - `cities`, `service_categories`
   - `users`: `registered_as`; phone CHECK (NULL only with `deleted_at`, `005_account_deletion.sql`); unique `lower(email)`
@@ -418,7 +425,7 @@ with a short Roman Urdu phrase. Use it for every new notification.
   - `worker_skills`: primary key (worker, category); `hourly_rate` 1 to 100000
   - `jobs`: constraints `direct_has_target` and `no_self_direct`; plus `cancel_note`
   - `bids`: `one_bid_per_worker`, the `eta` CHECK, the `no_self_bid` trigger
-  - `bookings`: unique `job_id` and `bid_id`; `cancel_recorded`, `started_recorded`, `completed_recorded`, `no_self_booking`; plus `cancelled_at`
+  - `bookings`: unique `job_id` and `bid_id`; `cancel_recorded`, `started_recorded`, `completed_recorded`, `no_self_booking`; plus `cancelled_at`, and `done_at`, `not_done_reason`, `done_recorded` (`007`)
   - `reviews`: `one_review_per_booking`, rating 1 to 5, `no_self_review`
   - `notifications`: `ref_type` CHECK (TICKET added in `004`), `ref_complete`
   - `saved_jobs`: primary key (worker, job)

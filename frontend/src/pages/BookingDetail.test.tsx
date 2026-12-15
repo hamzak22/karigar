@@ -52,3 +52,41 @@ test('TBD-6 a deleted account shows no phone number and no profile link', async 
   expect(screen.queryByText(/null|Call/)).not.toBeInTheDocument()
   expect(screen.getByText('How was the worker?')).toBeInTheDocument()
 })
+
+const waiting: Partial<Booking> = {
+  status: 'AWAITING_CONFIRMATION',
+  started_at: '2026-12-10T09:00:00Z',
+  done_at: '2026-12-10T10:00:00Z',
+  confirm_by: '2026-12-12T10:00:00Z',
+}
+
+test('BR-8 the worker cannot complete a booking, only wait for the customer', async () => {
+  open({ ...waiting, allowed_actions: [] })
+  expect(await screen.findByText(/Waiting for the customer to confirm/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Confirm|Not finished|Start job|Cancel/ })).not.toBeInTheDocument()
+})
+
+test('BR-8 the customer confirms the work', async () => {
+  const change = vi
+    .spyOn(api, 'changeBookingStatus')
+    .mockResolvedValue({ ...booking, my_role: 'CUSTOMER', status: 'COMPLETED', allowed_actions: [], can_review: true })
+  open({ ...waiting, my_role: 'CUSTOMER', allowed_actions: ['COMPLETED', 'IN_PROGRESS'] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Confirm completion' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm completion' }))
+  expect(change).toHaveBeenCalledWith(9, { status: 'COMPLETED' })
+  expect(await screen.findByRole('button', { name: 'Submit review' })).toBeInTheDocument()
+})
+
+test('BR-8 the customer sends unfinished work back, with a reason', async () => {
+  const change = vi.spyOn(api, 'changeBookingStatus').mockResolvedValue({ ...booking, status: 'IN_PROGRESS' })
+  open({ ...waiting, my_role: 'CUSTOMER', allowed_actions: ['COMPLETED', 'IN_PROGRESS'] })
+  await userEvent.click(await screen.findByRole('button', { name: 'Not finished' }))
+  const dialog = screen.getByRole('dialog')
+  const send = within(dialog).getByRole('button', { name: 'Send back' })
+  await userEvent.click(send)
+  expect(within(dialog).getByText(/Say what is not finished/)).toBeInTheDocument()
+  expect(change).not.toHaveBeenCalled()
+  await userEvent.type(within(dialog).getByRole('textbox'), 'Still leaks')
+  await userEvent.click(send)
+  expect(change).toHaveBeenCalledWith(9, { status: 'IN_PROGRESS', reason: 'Still leaks' })
+})

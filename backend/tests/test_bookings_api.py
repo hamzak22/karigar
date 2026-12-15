@@ -2,9 +2,13 @@
 BR-6, BR-7, BR-8, BR-10)."""
 
 import asyncio
+from datetime import datetime, timedelta
 
 import pytest
 
+from app import sweeper
+from app.core.errors import Conflict
+from app.services import bookings as service
 from tests.factories import (
     accept,
     add_bid,
@@ -197,29 +201,148 @@ async def test_req_life_8_my_bookings_on_both_sides(db_client):
 # --- F7 Lifecycle (BR-8, REQ-LIFE-1 to 7) -------------------------------------------------------
 
 
-async def test_req_life_start_then_complete(db_client, schema):
+async def test_req_life_1_2_3_start_mark_done_confirm(db_client, schema):
     b = await booked(db_client)
     res = await change_status(db_client, b.worker, b.booking_id, "IN_PROGRESS")
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "IN_PROGRESS" and body["started_at"] is not None
-    assert body["allowed_actions"] == ["COMPLETED", "CANCELLED"]
+    assert body["allowed_actions"] == ["AWAITING_CONFIRMATION", "CANCELLED"]
     assert sql(schema, "SELECT status FROM jobs") == [("IN_PROGRESS",)]
 
-    res = await change_status(db_client, b.worker, b.booking_id, "COMPLETED")
+    # The worker alone cannot complete it: it waits for the customer.
+    res = await change_status(db_client, b.worker, b.booking_id, "AWAITING_CONFIRMATION")
+    body = res.json()
+    assert body["status"] == "AWAITING_CONFIRMATION" and body["completed_at"] is None
+    waits = datetime.fromisoformat(body["confirm_by"]) - datetime.fromisoformat(body["done_at"])
+    assert waits == timedelta(hours=48)
+    assert body["allowed_actions"] == []
+    assert sql(schema, "SELECT status FROM jobs") == [("IN_PROGRESS",)]
+
+    res = await change_status(db_client, b.customer, b.booking_id, "COMPLETED")
     body = res.json()
     assert body["status"] == "COMPLETED" and body["completed_at"] is not None
-    assert body["allowed_actions"] == [] and body["can_review"] is False  # the worker's view
+    assert body["confirm_by"] is None and body["allowed_actions"] == []
+    assert body["can_review"] is True
     assert sql(schema, "SELECT status FROM jobs") == [("COMPLETED",)]  # REQ-LIFE-6
-
-    customer_view = (
-        await db_client.get(f"/api/bookings/{b.booking_id}", headers=b.customer.headers)
-    ).json()
-    assert customer_view["can_review"] is True
+    assert notifications(schema, b.worker.user_id)[-1] == (
+        "BOOKING_CONFIRMED",
+        "BOOKING",
+        b.booking_id,
+    )
     assert notifications(schema, b.customer.user_id)[-2:] == [
         ("BOOKING_STARTED", "BOOKING", b.booking_id),
-        ("BOOKING_COMPLETED", "BOOKING", b.booking_id),
+        ("BOOKING_DONE", "BOOKING", b.booking_id),
     ]
+
+
+async def test_customer_sends_unfinished_work_back(db_client, schema):
+    b = await booked(db_client, status="AWAITING_CONFIRMATION")
+    res = await change_status(db_client, b.customer, b.booking_id, "IN_PROGRESS")
+    assert res.status_code == 422
+    assert res.json()["fields"] == {"reason": "Please say what is not finished"}
+
+    res = await change_status(db_client, b.customer, b.booking_id, "IN_PROGRESS", " Still leaks ")
+    body = res.json()
+    assert (body["status"], body["not_done_reason"]) == ("IN_PROGRESS", "Still leaks")
+    assert body["started_at"] == b.booking["started_at"]  # the first start is kept
+    assert body["done_at"] is None and body["confirm_by"] is None
+    assert notifications(schema, b.worker.user_id)[-1] == (
+        "BOOKING_NOT_DONE",
+        "BOOKING",
+        b.booking_id,
+    )
+    # The worker finishes and marks it again; the 48 hours start over.
+    res = await change_status(db_client, b.worker, b.booking_id, "AWAITING_CONFIRMATION")
+    assert res.status_code == 200 and res.json()["confirm_by"] is not None
+
+
+def _marked_done(url: str, booking_id: int, ago: str) -> None:
+    sql(
+        url,
+        "UPDATE bookings SET done_at = now() - %s::interval WHERE booking_id = %s",
+        ago,
+        booking_id,
+    )
+
+
+async def test_req_life_4_unanswered_work_completes_after_48_hours(db_app, db_client, schema):
+    late = await booked(db_client, status="AWAITING_CONFIRMATION")
+    recent = await booked(db_client, status="AWAITING_CONFIRMATION")
+    _marked_done(schema, late.booking_id, "48 hours 1 minute")
+    _marked_done(schema, recent.booking_id, "47 hours 59 minutes")
+
+    # Two API processes at once still complete it, and tell people, once.
+    db = db_app.state.db
+    assert sum(await asyncio.gather(*[service.complete_overdue(db) for _ in range(2)])) == 1
+    assert await service.complete_overdue(db) == 0
+
+    url = f"/api/bookings/{late.booking_id}"
+    body = (await db_client.get(url, headers=late.customer.headers)).json()
+    assert body["status"] == "COMPLETED" and body["can_review"] is True
+    url = f"/api/bookings/{recent.booking_id}"
+    body = (await db_client.get(url, headers=recent.customer.headers)).json()
+    assert body["status"] == "AWAITING_CONFIRMATION"
+    assert dict(sql(schema, "SELECT job_id, status FROM jobs")) == {
+        late.job["job_id"]: "COMPLETED",
+        recent.job["job_id"]: "IN_PROGRESS",
+    }
+    for acc, kind in ((late.customer, "BOOKING_COMPLETED"), (late.worker, "BOOKING_CONFIRMED")):
+        told = notifications(schema, acc.user_id)
+        assert told.count((kind, "BOOKING", late.booking_id)) == 1
+
+
+async def test_overdue_bookings_are_completed_in_batches(db_app, db_client, schema):
+    for _ in range(3):
+        b = await booked(db_client, status="AWAITING_CONFIRMATION")
+        _marked_done(schema, b.booking_id, "3 days")
+    assert await service.complete_overdue(db_app.state.db, batch=2) == 3
+
+
+async def test_the_running_api_completes_overdue_bookings(db_app, db_client, schema):
+    b = await booked(db_client, status="AWAITING_CONFIRMATION")
+    _marked_done(schema, b.booking_id, "3 days")
+    sweep = asyncio.create_task(sweeper.run(db_app.state.db, every_s=0.05))
+    try:
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if sql(schema, "SELECT status FROM bookings") == [("COMPLETED",)]:
+                break
+        else:
+            pytest.fail("not completed")
+    finally:
+        sweep.cancel()
+
+
+async def test_team_settles_a_disagreement(db_app, db_client, schema):
+    db = db_app.state.db
+    status = "SELECT b.status, j.status FROM bookings b JOIN jobs j USING (job_id)"
+    b = await booked(db_client, status="AWAITING_CONFIRMATION")
+    await service.settle(db, b.booking_id, "COMPLETED", dry_run=True)
+    assert sql(schema, status) == [("AWAITING_CONFIRMATION", "IN_PROGRESS")]
+
+    await service.settle(db, b.booking_id, "COMPLETED")
+    assert sql(schema, status) == [("COMPLETED", "COMPLETED")]
+    await service.settle(db, b.booking_id, "IN_PROGRESS")
+    assert sql(schema, status) == [("IN_PROGRESS", "IN_PROGRESS")]
+    for acc in (b.customer, b.worker):
+        assert notifications(schema, acc.user_id)[-1][0] == "BOOKING_REOPENED"
+
+    await service.settle(db, b.booking_id, "COMPLETED")
+    res = await db_client.post(
+        f"/api/bookings/{b.booking_id}/review", headers=b.customer.headers, json={"rating": 2}
+    )
+    assert res.status_code == 201
+    with pytest.raises(Conflict) as exc:
+        await service.settle(db, b.booking_id, "IN_PROGRESS")
+    assert exc.value.code == "ALREADY_REVIEWED"
+
+
+async def test_team_cannot_settle_a_booking_not_started(db_app, db_client):
+    b = await booked(db_client)
+    for target in ("COMPLETED", "IN_PROGRESS"):
+        with pytest.raises(Conflict):
+            await service.settle(db_app.state.db, b.booking_id, target)
 
 
 async def test_req_life_7_worker_cancel_records_who_and_why(db_client, schema):
@@ -251,23 +374,24 @@ async def test_customer_cancel_tells_the_worker(db_client, schema):
 
 ALLOWED = {
     ("SCHEDULED", "IN_PROGRESS"): {"WORKER"},
-    ("IN_PROGRESS", "COMPLETED"): {"WORKER"},
+    ("IN_PROGRESS", "AWAITING_CONFIRMATION"): {"WORKER"},
+    ("AWAITING_CONFIRMATION", "COMPLETED"): {"CUSTOMER"},
+    ("AWAITING_CONFIRMATION", "IN_PROGRESS"): {"CUSTOMER"},
     ("SCHEDULED", "CANCELLED"): {"WORKER", "CUSTOMER"},
     ("IN_PROGRESS", "CANCELLED"): {"WORKER", "CUSTOMER"},
 }
-STATUSES = ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"]
+STATUSES = ["SCHEDULED", "IN_PROGRESS", "AWAITING_CONFIRMATION", "COMPLETED", "CANCELLED"]
 
 
 @pytest.mark.parametrize("role", ["WORKER", "CUSTOMER"])
 @pytest.mark.parametrize("to", STATUSES)
 @pytest.mark.parametrize("frm", STATUSES)
 async def test_br_8_transition_table(db_client, frm, to, role):  # type: ignore[no-untyped-def]
-    """All 16 from -> to pairs for both sides: only the 4 allowed moves, by the allowed side."""
+    """All 25 from -> to pairs for both sides: only the 6 allowed moves, by the allowed side."""
     b = await booked(db_client, status=frm)
     acc = b.worker if role == "WORKER" else b.customer
-    res = await change_status(
-        db_client, acc, b.booking_id, to, "Reason" if to == "CANCELLED" else None
-    )
+    needs_reason = to == "CANCELLED" or (frm, to) == ("AWAITING_CONFIRMATION", "IN_PROGRESS")
+    res = await change_status(db_client, acc, b.booking_id, to, "Reason" if needs_reason else None)
     roles = ALLOWED.get((frm, to))
     if roles is None:
         assert res.status_code == 409 and res.json()["code"] == "INVALID_TRANSITION"

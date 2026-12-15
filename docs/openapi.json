@@ -1790,6 +1790,7 @@
                   "enum": [
                     "SCHEDULED",
                     "IN_PROGRESS",
+                    "AWAITING_CONFIRMATION",
                     "COMPLETED",
                     "CANCELLED"
                   ],
@@ -1955,7 +1956,7 @@
           "bookings"
         ],
         "summary": "Change Booking Status",
-        "description": "Start (worker), complete (worker) or cancel (either side, with a reason).",
+        "description": "Start, or mark the work done (worker); confirm it, or send it back with a reason\n(customer); cancel before that (either side, with a reason).",
         "operationId": "change_booking_status_api_bookings__booking_id__status_patch",
         "security": [
           {
@@ -3235,6 +3236,7 @@
             "enum": [
               "SCHEDULED",
               "IN_PROGRESS",
+              "AWAITING_CONFIRMATION",
               "COMPLETED",
               "CANCELLED"
             ],
@@ -3268,6 +3270,41 @@
               }
             ],
             "title": "Started At"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done At"
+          },
+          "confirm_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm By"
+          },
+          "not_done_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Done Reason"
           },
           "completed_at": {
             "anyOf": [
@@ -3342,6 +3379,7 @@
               "enum": [
                 "SCHEDULED",
                 "IN_PROGRESS",
+                "AWAITING_CONFIRMATION",
                 "COMPLETED",
                 "CANCELLED"
               ]
@@ -3372,6 +3410,9 @@
           "fee_type",
           "created_at",
           "started_at",
+          "done_at",
+          "confirm_by",
+          "not_done_reason",
           "completed_at",
           "cancelled_at",
           "cancelled_by",
@@ -3385,7 +3426,7 @@
           "can_review"
         ],
         "title": "BookingOut",
-        "description": "A booking as one of its two parties sees it.\n\n`my_role` says which side the caller is on. `allowed_actions` lists the statuses the caller\nmay move it to now (BR-8), so the client shows only valid buttons. `can_review` is true for\nthe customer of a completed booking that has no review yet (BR-9)."
+        "description": "A booking as one of its two parties sees it.\n\n`my_role` says which side the caller is on. `allowed_actions` lists the statuses the caller\nmay move it to now (BR-8), so the client shows only valid buttons. `can_review` is true for\nthe customer of a completed booking that has no review yet (BR-9). `confirm_by` is set while the\nwork waits for the customer's confirmation: after it, the booking completes by itself.\n`not_done_reason` is why the customer last sent the work back."
       },
       "BookingReviewOut": {
         "properties": {
@@ -4616,6 +4657,7 @@
             "enum": [
               "SCHEDULED",
               "IN_PROGRESS",
+              "AWAITING_CONFIRMATION",
               "COMPLETED",
               "CANCELLED"
             ],
@@ -4641,7 +4683,7 @@
           "status"
         ],
         "title": "StatusChangeIn",
-        "description": "Move a booking along its lifecycle (BR-8). A cancellation needs a reason (REQ-LIFE-7).",
+        "description": "Move a booking along its lifecycle (BR-8). A cancellation needs a reason (REQ-LIFE-7).\n\nSo does IN_PROGRESS when the customer sends unfinished work back, but not when the worker\nstarts; that depends on the booking, so the service checks it.",
         "example": {
           "reason": "Customer not home",
           "status": "CANCELLED"

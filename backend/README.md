@@ -53,7 +53,7 @@ Sign in with the password `karigar123` (set `DEMO_PASSWORD` when seeding to use 
 
 | Account | Shows |
 | --- | --- |
-| `ayesha.demo@example.com` | Customer, Islamabad: a job with two bids, a booking to review |
+| `ayesha.demo@example.com` | Customer, Islamabad: a job with two bids, a booking to confirm, one to review |
 | `omar.demo@example.com` | Customer, Lahore: a booking in progress, a cancelled one |
 | `bilal.demo@example.com` | Plumber, Islamabad: reviews, a direct request to answer |
 | `waseem.demo@example.com` | Plumber and painter, Lahore: a saved job, no bid on it yet |
@@ -72,6 +72,15 @@ uv run python scripts/delete_account.py someone@example.com --confirm   # cannot
 
 It uses `DATABASE_URL` and prints which database that is. First make sure the request comes from the
 owner, for example through Help & support. An account with an active booking is refused.
+
+## Settling a disagreement
+
+When the customer and the worker cannot agree whether the work is done:
+
+```bash
+uv run python scripts/settle_booking.py 12 complete             # shows what would happen
+uv run python scripts/settle_booking.py 12 complete --confirm   # or: reopen
+```
 
 ## Tests and checks
 

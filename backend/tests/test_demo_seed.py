@@ -19,6 +19,7 @@ async def test_demo_covers_every_status(db_app, schema):
     assert set(_counts(schema, "bookings")) == {
         "SCHEDULED",
         "IN_PROGRESS",
+        "AWAITING_CONFIRMATION",
         "COMPLETED",
         "CANCELLED",
     }

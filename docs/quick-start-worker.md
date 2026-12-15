@@ -72,6 +72,13 @@ address.
 1. Call the customer to agree a time. *Customer ko call kar ke waqt tay karein.*
 2. Tap **Start job** when you begin. *Kaam shuru karte waqt "Start job" dabayein.*
 3. Tap **Mark as done** when you finish. *Kaam khatam hone par "Mark as done" dabayein.*
+4. The customer confirms the work. If they do not answer within 48 hours, the booking completes by
+   itself. *Customer tasdeeq karega. 48 ghantay mein jawab na mile to booking khud mukammal ho
+   jayegi.*
+
+If the customer says something is left, you will see what on the booking. Finish it and tap **Mark as
+done** again. *Agar kuch kaam baqi ho to booking mein likha hoga. Mukammal kar ke dobara "Mark as
+done" dabayein.*
 
 The customer pays you directly. Karigar takes nothing. *Paisay customer aap ko khud dega. Karigar kuch
 nahi leta.*
