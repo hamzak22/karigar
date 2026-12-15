@@ -5,7 +5,8 @@ from psycopg import errors
 from app.core.db import Conn
 from app.core.errors import Conflict
 
-# Constant ORDER BY clauses for the customer's bid list (REQ-BID-6). The key comes from a
+# Constant ORDER BY clauses for the customer's bid list (REQ-BID-6), after the bids that are
+# still in the running. The key comes from a
 # validated Literal, never from raw input; every list ends on bid_id so pages are stable.
 _BID_ORDER = {
     "price": "b.amount ASC, b.eta_minutes ASC, b.bid_id ASC",
@@ -13,14 +14,39 @@ _BID_ORDER = {
     "rating": "wp.avg_rating DESC, wp.rating_count DESC, b.amount ASC, b.bid_id ASC",
 }
 
-_BID_WITH_WORKER = """
+# The latest price request on a bid, if any. Its round says how many there have been.
+_PRICE_REQUEST_COLUMNS = """
+       pr.round, pr.old_amount, pr.asked, pr.note AS asked_note, pr.answer,
+       pr.created_at AS asked_at
+"""
+_PRICE_REQUEST_JOIN = """
+LEFT JOIN LATERAL (SELECT * FROM bid_price_requests r WHERE r.bid_id = b.bid_id
+                   ORDER BY r.round DESC LIMIT 1) pr ON true
+"""
+
+_BID_WITH_WORKER = f"""
 SELECT b.bid_id, b.job_id, b.amount, b.fee_type, b.eta_minutes, b.note, b.status, b.created_at,
        b.worker_id, u.full_name, wp.avg_rating, wp.rating_count, wp.experience_years,
-       wp.availability
+       wp.availability, {_PRICE_REQUEST_COLUMNS}
 FROM bids b
 JOIN worker_profiles wp ON wp.user_id = b.worker_id
 JOIN users u ON u.user_id = b.worker_id
-"""
+{_PRICE_REQUEST_JOIN}
+"""  # noqa: S608 - constant SQL
+
+_MY_BID = f"""
+SELECT b.bid_id, b.amount, b.fee_type, b.eta_minutes, b.note, b.status, b.created_at,
+       j.job_id, j.title, j.status AS job_status, j.visibility, j.area,
+       j.category_id, sc.name_en, sc.name_roman_urdu, sc.icon_key,
+       j.city_id, ci.name AS city_name,
+       bk.booking_id, {_PRICE_REQUEST_COLUMNS}
+FROM bids b
+JOIN jobs j ON j.job_id = b.job_id
+JOIN service_categories sc ON sc.category_id = j.category_id
+JOIN cities ci ON ci.city_id = j.city_id
+LEFT JOIN bookings bk ON bk.bid_id = b.bid_id
+{_PRICE_REQUEST_JOIN}
+"""  # noqa: S608 - constant SQL
 
 
 def duplicate_bid() -> Conflict:
@@ -91,7 +117,7 @@ async def list_for_job(conn: Conn, job_id: int, sort: str, limit: int, offset: i
     order = _BID_ORDER[sort]  # KeyError on an unknown key: a bug, never user input
     cur = await conn.execute(
         _BID_WITH_WORKER  # noqa: S608 - constant SQL; every value is a bound parameter
-        + f" WHERE b.job_id = %s ORDER BY {order} LIMIT %s OFFSET %s",
+        + f" WHERE b.job_id = %s ORDER BY b.status = 'REJECTED', {order} LIMIT %s OFFSET %s",
         (job_id, limit, offset),
     )
     return await cur.fetchall()
@@ -100,22 +126,15 @@ async def list_for_job(conn: Conn, job_id: int, sort: str, limit: int, offset: i
 async def list_by_worker(
     conn: Conn, worker_id: int, status: str | None, limit: int, offset: int
 ) -> list[dict]:
-    """The worker's own bids with their jobs, newest first (REQ-BID-7)."""
+    """The worker's own bids with their jobs: those with a price request to answer, then the
+    rest, newest first (REQ-BID-7)."""
     cur = await conn.execute(
-        """
-        SELECT b.bid_id, b.amount, b.fee_type, b.eta_minutes, b.note, b.status, b.created_at,
-               j.job_id, j.title, j.status AS job_status, j.visibility, j.area,
-               j.category_id, sc.name_en, sc.name_roman_urdu, sc.icon_key,
-               j.city_id, ci.name AS city_name,
-               bk.booking_id
-        FROM bids b
-        JOIN jobs j ON j.job_id = b.job_id
-        JOIN service_categories sc ON sc.category_id = j.category_id
-        JOIN cities ci ON ci.city_id = j.city_id
-        LEFT JOIN bookings bk ON bk.bid_id = b.bid_id
+        _MY_BID
+        + """
         WHERE b.worker_id = %(me)s
           AND (%(status)s::bid_status IS NULL OR b.status = %(status)s::bid_status)
-        ORDER BY b.created_at DESC, b.bid_id DESC
+        ORDER BY (b.status = 'PENDING' AND pr.round IS NOT NULL AND pr.answer IS NULL) DESC,
+                 b.created_at DESC, b.bid_id DESC
         LIMIT %(limit)s OFFSET %(offset)s
         """,
         {"me": worker_id, "status": status, "limit": limit, "offset": offset},
@@ -124,7 +143,8 @@ async def list_by_worker(
 
 
 async def lock_job_of_bid(conn: Conn, bid_id: int) -> dict | None:
-    """Lock the job a bid belongs to (FOR UPDATE), before an accept (REQ-BOOK-4).
+    """Lock the job a bid belongs to (FOR UPDATE), before an accept (REQ-BOOK-4),
+    a decline or a change of price.
 
     Every change to a job's bids happens under this lock, so the bid read after it is current.
     """
@@ -170,3 +190,40 @@ async def lock_worker(conn: Conn, worker_id: int) -> bool:
 
 async def set_status(conn: Conn, bid_id: int, status: str) -> None:
     await conn.execute("UPDATE bids SET status = %s WHERE bid_id = %s", (status, bid_id))
+
+
+async def get_own(conn: Conn, bid_id: int) -> dict | None:
+    """One bid as its worker sees it."""
+    cur = await conn.execute(_MY_BID + " WHERE b.bid_id = %s", (bid_id,))
+    return await cur.fetchone()
+
+
+async def latest_price_request(conn: Conn, bid_id: int) -> dict | None:
+    cur = await conn.execute(
+        "SELECT round, asked, answer FROM bid_price_requests WHERE bid_id = %s "
+        "ORDER BY round DESC LIMIT 1",
+        (bid_id,),
+    )
+    return await cur.fetchone()
+
+
+async def insert_price_request(
+    conn: Conn, bid_id: int, round_: int, *, old_amount: int, asked: int, note: str | None
+) -> None:
+    await conn.execute(
+        "INSERT INTO bid_price_requests (bid_id, round, old_amount, asked, note) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        (bid_id, round_, old_amount, asked, note),
+    )
+
+
+async def answer_price_request(
+    conn: Conn, bid_id: int, round_: int, *, answer: str, new_amount: int
+) -> None:
+    """Record the worker's answer and give the bid the price that follows from it."""
+    await conn.execute(
+        "UPDATE bid_price_requests SET answer = %s, new_amount = %s, answered_at = now() "
+        "WHERE bid_id = %s AND round = %s",
+        (answer, new_amount, bid_id, round_),
+    )
+    await conn.execute("UPDATE bids SET amount = %s WHERE bid_id = %s", (new_amount, bid_id))

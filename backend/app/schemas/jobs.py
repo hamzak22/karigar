@@ -71,7 +71,8 @@ class JobOut(BaseModel):
 
     `address_detail` is null unless the viewer owns the job or is the booked worker (BR-10).
     `bid_count` is filled only for the owner (bids are private, BR-5).
-    `has_bid` says whether the viewing worker has already bid on it.
+    `has_bid` says whether the viewing worker has already bid on it, and `my_bid_status` how that
+    bid stands.
     `booking_id` is filled once a bid is accepted, for the customer and the booked worker only.
     `is_saved` says whether the viewing worker has saved it (F11).
     """
@@ -93,6 +94,7 @@ class JobOut(BaseModel):
     is_owner: bool
     bid_count: int | None
     has_bid: bool
+    my_bid_status: Literal["PENDING", "ACCEPTED", "REJECTED"] | None = None
     booking_id: int | None = None
     is_saved: bool = False
 

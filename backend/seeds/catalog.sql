@@ -8,7 +8,7 @@ ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO service_categories (name_en, name_roman_urdu, icon_key) VALUES
   ('Electrician',      'Bijli Mistri',     'zap'),
-  ('Plumber',          'Electrician',      'droplets'),
+  ('Plumber',          'Plumber',      'droplets'),
   ('Carpenter',        'Tarkhan',          'hammer'),
   ('AC Repair',        'AC Mistri',        'air-vent'),
   ('Painter',          'Rang Saaz',        'paint-roller'),

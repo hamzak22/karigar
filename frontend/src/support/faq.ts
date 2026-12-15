@@ -21,6 +21,10 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
       a: 'Post a job with the trade, city and area. Workers in that city who do that trade send you a price and an arrival time. Compare them by price, arrival time or rating, then accept the one you want. That creates the booking.',
     },
     {
+      q: 'Can I ask for a lower price?',
+      a: 'Yes. Tap Ask for a lower price on a bid and enter what you want to pay. The worker can agree, send a price in between or keep theirs. You can ask up to 3 times on each bid, and nothing is booked until you accept. Tap Decline if you don’t want the bid at all; that worker can’t bid on the job again.',
+    },
+    {
       q: 'Can I ask one worker directly?',
       a: 'Yes. Open Find workers, pick a worker and tap Send a request. Only that worker sees it. They can send you a price or decline.',
     },
@@ -60,7 +64,7 @@ export const FAQ: Record<FaqGroup, Faq[]> = {
     },
     {
       q: 'Can I change my bid?',
-      a: 'You can send one bid per job, and it can’t be edited once sent. Check the price and arrival time before you send it.',
+      a: 'You can send one bid per job, and you can’t edit it yourself. If the customer asks for a lower price, you can agree, send a price in between or keep yours under My bids. You can’t raise it again.',
     },
     {
       q: 'What happens when my bid is accepted?',

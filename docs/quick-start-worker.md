@@ -56,9 +56,20 @@ Open a job and enter:
 - **A note**, if you want. *Koi paighaam, agar chahein.*
 
 Check it before you tap **Send bid**. You can send only one bid for each job, and you cannot change it
-afterwards.
+yourself afterwards.
 
-*Bhejne se pehle dekh lein. Ek kaam par sirf ek bid bhej sakte hain, aur baad mein badal nahi sakte.*
+*Bhejne se pehle dekh lein. Ek kaam par sirf ek bid bhej sakte hain, aur baad mein khud badal nahi sakte.*
+
+If the customer asks for a lower price, you get a notification. Open **My bids** and choose:
+
+*Customer kam rate maange to aap ko ittila milegi. "Meri bids" kholein aur chunein:*
+
+- **Agree** to take the customer's price. *Manzoor hai: customer ka rate qabool karein.*
+- **New price** to name one in between. *Naya rate: darmiyan ka rate likhein.*
+- **Keep my price** to leave your bid as it is. *Mera rate wohi hai: bid waisi hi rahegi.*
+
+You cannot raise the price again, and the job is yours only when the customer accepts the bid. *Rate
+baad mein barha nahi sakte, aur kaam tab pakka hai jab customer bid qabool kare.*
 
 <img src="images/worker-bid.png" alt="The bid form: price, fee type, arrival time and a note" width="270">
 

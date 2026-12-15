@@ -4,7 +4,15 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_serializer
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_serializer,
+    field_validator,
+)
 
 from app.schemas.auth import CityOut
 from app.schemas.catalog import Category
@@ -14,6 +22,7 @@ from app.schemas.workers import Availability, one_decimal
 FeeType = Literal["FLAT", "HOURLY"]
 BidStatus = Literal["PENDING", "ACCEPTED", "REJECTED"]
 BidSort = Literal["price", "eta", "rating"]
+PriceAnswer = Literal["AGREED", "NEW_PRICE", "KEPT"]
 
 # TBD-4: the worker picks one of these arrival times (minutes); the database checks it too.
 EtaMinutes = Literal[30, 60, 120, 240, 480, 1440]
@@ -41,6 +50,55 @@ class BidIn(BaseModel):
             self.note = None
 
 
+class PriceRequestIn(BaseModel):
+    """The customer asks for a lower price, in the bid's own fee type. It must be below the
+    bid's price, which the service checks."""
+
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"example": {"amount": 4000, "note": "It is a small job"}}
+    )
+
+    amount: int = Field(gt=0, le=10_000_000)
+    note: BidNote | None = None
+
+    def model_post_init(self, _: object) -> None:
+        if self.note == "":
+            self.note = None
+
+
+class PriceAnswerIn(BaseModel):
+    """The worker's answer. NEW_PRICE needs an amount between the asked price and the bid's; the
+    service checks it."""
+
+    model_config = ConfigDict(
+        extra="forbid", json_schema_extra={"example": {"answer": "NEW_PRICE", "amount": 4500}}
+    )
+
+    answer: PriceAnswer
+    # validate_default: the check below runs even when `amount` is left out.
+    amount: int | None = Field(None, gt=0, le=10_000_000, validate_default=True)
+
+    @field_validator("amount")
+    @classmethod
+    def _only_for_a_new_price(cls, value: int | None, info: ValidationInfo) -> int | None:
+        answer = info.data.get("answer")  # absent when the answer itself was invalid
+        if answer == "NEW_PRICE" and value is None:
+            raise ValueError("Enter your new price")
+        if answer in ("AGREED", "KEPT") and value is not None:
+            raise ValueError("An amount is only needed for a new price")
+        return value
+
+
+class PriceRequestOut(BaseModel):
+    """The latest price request on a bid. `answer` is null while the worker has not answered."""
+
+    asked: int
+    note: str | None
+    old_amount: int  # the bid's price when the customer asked
+    answer: PriceAnswer | None
+    created_at: datetime
+
+
 class BidderOut(BaseModel):
     """The worker behind a bid, as the job's customer sees them. No phone (BR-10)."""
 
@@ -66,6 +124,8 @@ class BidOut(BaseModel):
     status: BidStatus
     created_at: datetime
     worker: BidderOut
+    price_request: PriceRequestOut | None
+    price_requests_left: int  # how many more times the customer may ask
 
 
 class BidJobOut(BaseModel):
@@ -92,3 +152,4 @@ class MyBidOut(BaseModel):
     created_at: datetime
     job: BidJobOut
     booking_id: int | None
+    price_request: PriceRequestOut | None

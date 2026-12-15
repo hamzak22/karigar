@@ -153,6 +153,7 @@ export interface Job {
   is_owner: boolean
   bid_count: number | null
   has_bid: boolean
+  my_bid_status: BidStatus | null
   booking_id: number | null
   /** Whether the viewing worker has saved it (F11). */
   is_saved: boolean
@@ -183,6 +184,25 @@ export type FeeType = 'FLAT' | 'HOURLY'
 export type BidStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED'
 export type BidSort = 'price' | 'eta' | 'rating'
 
+/** The latest time the customer asked for a lower price on a bid. */
+export interface PriceRequest {
+  asked: number
+  note: string | null
+  old_amount: number // the bid's price when the customer asked
+  answer: 'AGREED' | 'NEW_PRICE' | 'KEPT' | null // null while the worker has not answered
+  created_at: string
+}
+
+export interface PriceRequestIn {
+  amount: number
+  note?: string
+}
+
+export interface PriceAnswerIn {
+  answer: 'AGREED' | 'NEW_PRICE' | 'KEPT'
+  amount?: number
+}
+
 export interface Bidder {
   worker_id: number
   full_name: string
@@ -202,6 +222,8 @@ export interface Bid {
   status: BidStatus
   created_at: string
   worker: Bidder
+  price_request: PriceRequest | null
+  price_requests_left: number
 }
 
 export interface BidIn {
@@ -229,6 +251,7 @@ export interface MyBid {
     area: string
   }
   booking_id: number | null
+  price_request: PriceRequest | null
 }
 
 // ---- F6 to F8 bookings and reviews ----

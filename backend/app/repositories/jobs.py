@@ -16,6 +16,8 @@ SELECT j.job_id, j.title, j.description, j.area, j.address_detail, j.budget, j.v
        (SELECT count(*) FROM bids b WHERE b.job_id = j.job_id) AS bid_count,
        EXISTS (SELECT 1 FROM bids b WHERE b.job_id = j.job_id AND b.worker_id = %(me)s)
          AS has_bid,
+       (SELECT b.status FROM bids b WHERE b.job_id = j.job_id AND b.worker_id = %(me)s)
+         AS my_bid_status,
        bk.booking_id, bk.worker_id AS booked_worker_id,
        (SELECT sv.saved_at FROM saved_jobs sv
         WHERE sv.job_id = j.job_id AND sv.worker_id = %(me)s) AS saved_at,

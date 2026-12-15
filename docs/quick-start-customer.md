@@ -29,6 +29,10 @@ the bids by price, arrival time or rating. Tap a worker's name to read their rev
 
 <img src="images/customer-bids.png" alt="Two bids on a job, each with a price, an arrival time and an Accept bid button" width="270">
 
+If a price is too high, tap **Ask for a lower price** and enter what you want to pay. The worker can
+agree, send a price in between or keep theirs. You can ask up to 3 times on each bid. Tap **Decline**
+if you do not want a bid at all: that worker cannot bid on the job again.
+
 Tap **Accept bid** to book the worker. The other bids are declined. You then see the worker's phone
 number, and they see your number and address.
 

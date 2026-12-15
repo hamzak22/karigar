@@ -36,7 +36,13 @@ import { markSafetySeen, safetySeen } from '../lib/safety'
 import type { Bid, BidSort, FeeType, Job } from '../lib/types'
 
 // Codes that mean the page is out of date: reload it so the user sees why.
-const STALE = new Set(['JOB_NOT_OPEN', 'BID_NOT_PENDING', 'DUPLICATE_BID'])
+const STALE = new Set([
+  'JOB_NOT_OPEN',
+  'BID_NOT_PENDING',
+  'DUPLICATE_BID',
+  'PRICE_REQUEST_OPEN',
+  'PRICE_REQUEST_LIMIT',
+])
 const isStale = (err: unknown) => err instanceof ApiError && STALE.has(err.code)
 
 // ---- Customer side: the bids on your job ----
@@ -47,9 +53,38 @@ const SORTS: { value: BidSort; label: string }[] = [
   { value: 'rating', label: 'Top rated' },
 ]
 
-function BidCard({ bid, canAccept, onAccept }: { bid: Bid; canAccept: boolean; onAccept: () => void }) {
+/** How the last request for a lower price went. */
+function PriceStatus({ bid }: { bid: Bid }) {
+  const r = bid.price_request
+  if (!r) return null
+  const asked = money(r.asked, bid.fee_type)
+  const old = money(r.old_amount, bid.fee_type)
+  const text = {
+    AGREED: `Agreed to your price. It was ${old}.`,
+    NEW_PRICE: `You asked for ${asked}. This is their new price; it was ${old}.`,
+    KEPT: `You asked for ${asked}. They kept their price.`,
+  }
+  return (
+    <p className="mt-3 text-sm text-fg-2 sm:pl-15">
+      {r.answer ? text[r.answer] : `You asked for ${asked}. Waiting for the worker’s answer.`}
+    </p>
+  )
+}
+
+interface BidCardProps {
+  bid: Bid
+  /** The job is open, so the bid can be answered. */
+  open: boolean
+  onAccept: () => void
+  onAsk: () => void
+  onDecline: () => void
+}
+
+function BidCard({ bid, open, onAccept, onAsk, onDecline }: BidCardProps) {
   const w = bid.worker
   const [label, tone] = BID_STATUS[bid.status]
+  const waiting = bid.price_request?.answer === null
+  const canAsk = !waiting && bid.price_requests_left > 0 && bid.amount > 1
   return (
     <li className="px-4 py-5 sm:px-6">
       <div className="flex items-start gap-3">
@@ -86,16 +121,22 @@ function BidCard({ bid, canAccept, onAccept }: { bid: Bid; canAccept: boolean; o
             </p>
           </div>
         </div>
-        {bid.status !== 'PENDING' ? (
-          <Badge tone={tone}>{label}</Badge>
-        ) : (
-          canAccept && (
-            <Button onClick={onAccept} className="w-full sm:w-auto">
-              Accept bid
-            </Button>
-          )
-        )}
+        {bid.status !== 'PENDING' && <Badge tone={tone}>{label}</Badge>}
       </div>
+      {bid.status === 'PENDING' && <PriceStatus bid={bid} />}
+      {bid.status === 'PENDING' && open && (
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:pl-15">
+          <Button onClick={onAccept}>Accept bid</Button>
+          {canAsk && (
+            <Button variant="secondary" onClick={onAsk}>
+              Ask for a lower price
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onDecline} className="text-negative hover:bg-negative-bg">
+            Decline
+          </Button>
+        </div>
+      )}
     </li>
   )
 }
@@ -119,6 +160,77 @@ function SafetyNotice({ open, onClose, onAgree }: { open: boolean; onClose: () =
   )
 }
 
+function AskModal({ bid, onClose, onDone }: { bid: Bid; onClose: () => void; onDone: () => void }) {
+  const toast = useToast()
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [errors, setErrors] = useState<{ amount?: string; note?: string }>({})
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const name = bid.worker.full_name.split(' ')[0]
+
+  async function send() {
+    const n = Number(amount)
+    setError(null)
+    if (n < 1) return setErrors({ amount: 'Enter the price you want to pay' })
+    if (n >= bid.amount) return setErrors({ amount: `Enter less than ${money(bid.amount)}` })
+    setBusy(true)
+    try {
+      await api.askLowerPrice(bid.bid_id, { amount: n, ...(note.trim() ? { note: note.trim() } : {}) })
+      toast(`Sent to ${name}`)
+      onDone()
+    } catch (err) {
+      if (err instanceof ApiError && Object.keys(err.fields).length) {
+        setErrors(err.fields)
+      } else if (isStale(err)) {
+        toast(errorMessage(err), 'error')
+        onDone()
+      } else {
+        setError(errorMessage(err))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ConfirmModal
+      open
+      onClose={onClose}
+      title={`Ask ${name} for a lower price`}
+      body={`The bid is ${money(bid.amount, bid.fee_type)}. You can ask ${plural(bid.price_requests_left, 'more time', 'more times')}.`}
+      confirmLabel="Send"
+      busy={busy}
+      error={error}
+      onConfirm={send}
+    >
+      <TextField
+        label={bid.fee_type === 'HOURLY' ? 'Your price per hour' : 'Your price'}
+        required
+        prefix="Rs"
+        inputMode="numeric"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value.replace(/[^\d]/g, '').slice(0, 8))
+          setErrors({})
+        }}
+        error={errors.amount}
+        className="tabular-nums"
+        autoFocus
+      />
+      <TextAreaField
+        label="Note"
+        placeholder="Optional"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        error={errors.note}
+        maxLength={200}
+        rows={2}
+      />
+    </ConfirmModal>
+  )
+}
+
 function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
   const navigate = useNavigate()
   const toast = useToast()
@@ -130,6 +242,28 @@ function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
   const [held, setHeld] = useState<Bid | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState<Bid | null>(null)
+  const [declining, setDeclining] = useState<Bid | null>(null)
+
+  async function decline() {
+    if (!declining) return
+    setBusy(true)
+    setError(null)
+    try {
+      await api.declineBid(declining.bid_id)
+      toast('Bid declined')
+      setDeclining(null)
+      bids.reload()
+    } catch (err) {
+      setError(errorMessage(err))
+      if (isStale(err)) {
+        bids.reload()
+        onStale()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function accept() {
     if (!chosen) return
@@ -172,7 +306,12 @@ function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
               <BidCard
                 key={b.bid_id}
                 bid={b}
-                canAccept={open}
+                open={open}
+                onAsk={() => setAsking(b)}
+                onDecline={() => {
+                  setError(null)
+                  setDeclining(b)
+                }}
                 onAccept={() => {
                   setError(null)
                   if (user && !safetySeen(user.user_id)) setHeld(b)
@@ -203,6 +342,32 @@ function Bids({ job, onStale }: { job: Job; onStale: () => void }) {
         busy={busy}
         error={error}
         onConfirm={accept}
+      />
+      {asking && (
+        <AskModal
+          bid={asking}
+          onClose={() => setAsking(null)}
+          onDone={() => {
+            setAsking(null)
+            bids.reload()
+            onStale()
+          }}
+        />
+      )}
+      <ConfirmModal
+        open={declining !== null}
+        onClose={() => setDeclining(null)}
+        title={`Decline ${declining?.worker.full_name ?? ''}’s bid?`}
+        body={
+          job.visibility === 'DIRECT'
+            ? 'They can’t bid on this job again, and no one else was asked. Cancel the job if you no longer need it.'
+            : 'They can’t bid on this job again. Your job stays open for other workers.'
+        }
+        confirmLabel="Decline bid"
+        danger
+        busy={busy}
+        error={error}
+        onConfirm={decline}
       />
     </Section>
   )
@@ -473,7 +638,12 @@ export default function JobDetail() {
             <Bilingual label={L.sendBid} />
           </a>
         )}
-        {worker && open && j.has_bid && (
+        {worker && open && j.has_bid && j.my_bid_status === 'REJECTED' && (
+          <p className="rounded-xl bg-page px-4 py-3 text-control font-semibold text-fg-2">
+            <Bilingual label={L.notChosen} />
+          </p>
+        )}
+        {worker && open && j.has_bid && j.my_bid_status !== 'REJECTED' && (
           <div className="rounded-xl bg-positive-bg px-4 py-3">
             <p className="flex items-center gap-2 text-control font-semibold text-positive-ink">
               <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />
@@ -546,7 +716,7 @@ export default function JobDetail() {
             <Bilingual label={L.sendBid} />
           </h2>
           <Card className="p-5 sm:p-6">
-            <BidForm job={j} onSent={() => job.set({ ...j, has_bid: true })} onStale={job.reload} />
+            <BidForm job={j} onSent={() => job.set({ ...j, has_bid: true, my_bid_status: 'PENDING' })} onStale={job.reload} />
           </Card>
         </section>
       )}

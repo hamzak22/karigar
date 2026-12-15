@@ -45,6 +45,7 @@ export const job: Job = {
   is_owner: false,
   bid_count: null,
   has_bid: false,
+  my_bid_status: null,
   booking_id: null,
   is_saved: false,
 }

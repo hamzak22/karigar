@@ -39,7 +39,12 @@ export function JobRow({ job, saveable, onSavedChange, badge, link = true, capti
           (showStatus ? (
             <Badge tone={tone}>{label}</Badge>
           ) : (
-            job.has_bid && <Badge tone="done">{both(L.bidSent)}</Badge>
+            job.has_bid &&
+            (job.my_bid_status === 'REJECTED' ? (
+              <Badge tone="off">{both(L.notChosen)}</Badge>
+            ) : (
+              <Badge tone="done">{both(L.bidSent)}</Badge>
+            ))
           ))}
       </div>
 

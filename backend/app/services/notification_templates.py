@@ -22,6 +22,9 @@ BOOKING_REOPENED: Final = "BOOKING_REOPENED"  # to both: by the team
 BOOKING_CANCELLED: Final = "BOOKING_CANCELLED"
 REVIEW_POSTED: Final = "REVIEW_POSTED"
 BID_WITHDRAWN: Final = "BID_WITHDRAWN"
+BID_DECLINED: Final = "BID_DECLINED"  # to the worker
+PRICE_REQUEST: Final = "PRICE_REQUEST"  # to the worker: the customer asks for less
+PRICE_ANSWER: Final = "PRICE_ANSWER"  # to the customer
 # Support requests (ref TICKET). Written by the trigger `support_tickets_notify` in
 # migrations/004_support_notifications.sql, because the team edits tickets in the Supabase
 # dashboard where no app code runs. The wording lives there; keep it in step with this list.
@@ -33,6 +36,18 @@ SUPPORT_RESOLVED: Final = "SUPPORT_RESOLVED"
 # --- To customers -------------------------------------------------------------------------------
 def new_bid(title: str) -> str:
     return f"New offer on your job: {title}"
+
+
+def price_agreed(amount: int, title: str) -> str:
+    return f"The worker agreed to Rs {amount:,}. Accept the bid to book: {title}"
+
+
+def price_changed(amount: int, title: str) -> str:
+    return f"The worker now offers Rs {amount:,}: {title}"
+
+
+def price_kept(amount: int, title: str) -> str:
+    return f"The worker kept their price of Rs {amount:,}: {title}"
 
 
 def direct_declined(title: str) -> str:
@@ -91,6 +106,14 @@ def bid_accepted(title: str) -> str:
 
 def bid_not_chosen(title: str) -> str:
     return f"Is dafa bid qabool nahi hui. Another offer was chosen: {title}"
+
+
+def bid_declined(title: str) -> str:
+    return f"Customer ne bid mana kar di. The customer declined your offer: {title}"
+
+
+def price_request(amount: int, title: str) -> str:
+    return f"Customer kam rate chahta hai. The customer asks for Rs {amount:,}: {title}"
 
 
 def booking_not_done(title: str) -> str:

@@ -108,6 +108,8 @@ def test_worker_messages_carry_roman_urdu():
         tpl.job_cancelled("Fix tap"): "cancel ho gaya",
         tpl.bid_accepted("Fix tap"): "qabool ho gayi",
         tpl.bid_not_chosen("Fix tap"): "qabool nahi hui",
+        tpl.bid_declined("Fix tap"): "mana kar di",
+        tpl.price_request(4000, "Fix tap"): "kam rate",
         tpl.booking_cancelled_by_customer("Fix tap"): "cancel ho gayi",
         tpl.booking_not_done("Fix tap"): "abhi baqi",
         tpl.booking_confirmed("Fix tap"): "mukammal",

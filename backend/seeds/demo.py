@@ -22,7 +22,7 @@ import psycopg
 from app.core.config import Settings, get_settings
 from app.core.db import Conn, Database
 from app.schemas.auth import RegisterIn
-from app.schemas.bids import BidIn
+from app.schemas.bids import BidIn, PriceRequestIn
 from app.schemas.bookings import ReviewIn, StatusChangeIn
 from app.schemas.jobs import DeclineIn, JobIn
 from app.schemas.support import TicketIn
@@ -317,7 +317,9 @@ async def build(db: Database, settings: Settings, password: str = DEFAULT_PASSWO
         "F-7",
         2000,
     )
-    await d.bid("bilal", job, 1800, 60, "I have the cartridge with me.")
+    bid = await d.bid("bilal", job, 1800, 60, "I have the cartridge with me.")
+    ask = PriceRequestIn(amount=1500, note="I already bought the washers.")
+    await bids.ask_lower_price(db, d.users["ayesha"], bid, ask)
     await d.bid("imran", job, 1500, 240)
     job = await d.job(
         "omar",

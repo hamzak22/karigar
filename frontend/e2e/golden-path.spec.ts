@@ -48,6 +48,23 @@ test('REQ-AUTH-10 REQ-BOOK-6 BR-10 NFR-SAF-3 golden path: register, post, bid, a
     await expect(worker.getByText('You’ll hear back if it’s accepted')).toBeVisible()
   })
 
+  await test.step('the customer asks for less, and the worker meets them in between', async () => {
+    await customer.reload()
+    await customer.getByRole('button', { name: 'Ask for a lower price' }).click()
+    const ask = customer.getByRole('dialog', { name: 'Ask Adeel for a lower price' })
+    await ask.getByRole('textbox', { name: 'Your price' }).fill('1200')
+    await ask.getByRole('button', { name: 'Send' }).click()
+    await expect(customer.getByText('You asked for Rs 1,200. Waiting')).toBeVisible()
+    await worker.goto('/bids')
+    await expect(worker.getByText('Rs 1,200')).toBeVisible()
+    await worker.getByRole('button', { name: 'New price' }).click()
+    const reply = worker.getByRole('dialog')
+    await reply.getByRole('textbox', { name: 'Your price' }).fill('1350')
+    await reply.getByRole('button', { name: 'Send price' }).click()
+    await expect(worker.getByRole('button', { name: 'New price' })).toHaveCount(0)
+    await expect(worker.getByText('Rs 1,350')).toBeVisible()
+  })
+
   await test.step('the customer reads the safety notice once, then accepts', async () => {
     await customer.reload()
     await customer.getByRole('button', { name: 'Accept bid' }).click()
@@ -62,6 +79,7 @@ test('REQ-AUTH-10 REQ-BOOK-6 BR-10 NFR-SAF-3 golden path: register, post, bid, a
     await confirm.getByRole('button', { name: 'Accept bid' }).click()
     await expect(customer).toHaveURL(/\/bookings\/\d+$/)
     await expect(customer.getByText('0300 1234567')).toBeVisible()
+    await expect(customer.getByText('Rs 1,350')).toBeVisible()
   })
 
   await test.step('the worker now sees the address, starts and finishes', async () => {

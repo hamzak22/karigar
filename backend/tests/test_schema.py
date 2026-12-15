@@ -56,7 +56,16 @@ def _raises(db, exc: type[Exception], sql: str, params: tuple = ()) -> None:  # 
 
 def test_migrations_are_recorded_and_seed_is_idempotent(schema):
     with psycopg.connect(schema, autocommit=True) as conn:
-        assert migrate.applied_versions(conn) == {"001", "002", "003", "004", "005", "006", "007"}
+        assert migrate.applied_versions(conn) == {
+            "001",
+            "002",
+            "003",
+            "004",
+            "005",
+            "006",
+            "007",
+            "008",
+        }
         assert migrate.up(conn) == []
         migrate.seed(conn)
         assert conn.execute("SELECT count(*) FROM service_categories").fetchone()[0] == 6

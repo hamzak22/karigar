@@ -29,7 +29,6 @@ from app.schemas.bookings import (
 from app.schemas.catalog import Category
 from app.schemas.common import Page, PageParams
 from app.services import bids as bids_service
-from app.services import jobs as jobs_service
 from app.services import notification_templates as tpl
 
 # BR-8: the only allowed moves, and who may make each (guide section 4.2).
@@ -137,24 +136,9 @@ async def accept_bid(db: Database, customer_id: int, bid_id: int) -> BookingOut:
     the first wins and the rest see a closed job (409).
     """
     async with db.transaction() as conn:
-        job = await bids_repo.lock_job_of_bid(conn, bid_id)
-        if job is None:
-            raise bids_service.bid_not_found()
-        bid = await bids_repo.get(conn, bid_id)  # read after the lock: always current
-        if bid is None:
-            raise bids_service.bid_not_found()
-        if job["customer_id"] != customer_id:
-            if bid["worker_id"] == customer_id:  # the bidder may know the id; nobody else
-                raise Forbidden(
-                    "NOT_OWNER", "Only the customer who posted this job can accept an offer."
-                )
-            raise bids_service.bid_not_found()  # BR-5: bid ids reveal nothing
+        job, bid = await bids_service.lock_for_customer(conn, customer_id, bid_id)  # BR-6, BR-7
         if bid["worker_id"] == customer_id:  # BR-1 revised; the no_self_bid trigger stops it
             raise RuleViolation("OWN_JOB", "You cannot book yourself.")
-        if job["status"] != "OPEN":
-            raise jobs_service.not_open()  # BR-6
-        if bid["status"] != "PENDING":
-            raise bids_service.bid_not_pending()  # BR-7
 
         booking_id = await repo.insert_booking(
             conn,

@@ -1,5 +1,6 @@
 import { Clock, HandCoins, MapPin } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
+import { PriceAnswer } from '../components/PriceAnswer'
 import {
   Badge,
   buttonClass,
@@ -72,8 +73,13 @@ export default function MyBids() {
             {bids.items.map((b) => {
               const [, tone] = BID_STATUS[b.status]
               const jobGone = b.status === 'PENDING' && b.job.status === 'CANCELLED'
+              const toAnswer = b.status === 'PENDING' && b.job.status === 'OPEN' && b.price_request?.answer === null
               return (
-                <Row key={b.bid_id} to={b.booking_id ? `/bookings/${b.booking_id}` : `/jobs/${b.job.job_id}`}>
+                <Row
+                  key={b.bid_id}
+                  to={b.booking_id ? `/bookings/${b.booking_id}` : `/jobs/${b.job.job_id}`}
+                  footer={toAnswer && <PriceAnswer bid={b} onDone={bids.reload} />}
+                >
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-caption text-fg-3">Sent {ago(b.created_at)}</p>
                     <Badge tone={jobGone ? 'off' : tone}>{both(jobGone ? L.jobCancelled : BID_LABEL[b.status])}</Badge>

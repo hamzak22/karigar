@@ -253,6 +253,21 @@ If one of these reaches the database anyway, `errors.SELF_DEALING` turns it into
 - **My bids** (`GET /bids/mine`, worker mode): newest first, optional `?status=`, each with a
   job summary and `booking_id` once accepted.
 
+### Declining a bid and asking for less
+
+- All three lock the job `FOR UPDATE`, as an accept does, and need an OPEN job and a PENDING bid.
+- `POST /bids/{id}/decline` (customer): the bid becomes REJECTED for good; the job stays open.
+  `BID_DECLINED` (ref BID) to the worker. `JobOut.my_bid_status` tells the worker's screens.
+- `POST /bids/{id}/price-requests` with `{amount, note?}` (customer) → 201 `BidOut`. Not below the
+  bid → 422 `PRICE_NOT_LOWER`; the last one not answered → 409 `PRICE_REQUEST_OPEN`; a fourth → 409
+  `PRICE_REQUEST_LIMIT`. `PRICE_REQUEST` (ref BID) to the worker.
+- `POST /bids/{id}/price-answer` with `{answer: AGREED | NEW_PRICE | KEPT, amount?}` (the bidder) →
+  `MyBidOut`. `amount` only for NEW_PRICE, strictly between the two prices (422
+  `PRICE_OUT_OF_RANGE`); nothing to answer → 409 `NO_PRICE_REQUEST`. `PRICE_ANSWER` (ref JOB) to the
+  customer. It never books: the customer still accepts the bid.
+- `bid_price_requests` (`008`) keeps every round; the bid itself holds the current price.
+- A job's bids list declined ones last; my bids list those with a request to answer first.
+
 ### Accept (F6)
 
 - `POST /bids/{id}/accept` returns 201 `BookingOut`. One transaction, the job locked
@@ -425,6 +440,7 @@ with a short Roman Urdu phrase. Use it for every new notification.
   - `worker_skills`: primary key (worker, category); `hourly_rate` 1 to 100000
   - `jobs`: constraints `direct_has_target` and `no_self_direct`; plus `cancel_note`
   - `bids`: `one_bid_per_worker`, the `eta` CHECK, the `no_self_bid` trigger
+  - `bid_price_requests` (`008_price_requests.sql`): primary key (bid, round 1 to 3); `one_open_price_request`, `asks_for_less`, `answer_matches_price`
   - `bookings`: unique `job_id` and `bid_id`; `cancel_recorded`, `started_recorded`, `completed_recorded`, `no_self_booking`; plus `cancelled_at`, and `done_at`, `not_done_reason`, `done_recorded` (`007`)
   - `reviews`: `one_review_per_booking`, rating 1 to 5, `no_self_review`
   - `notifications`: `ref_type` CHECK (TICKET added in `004`), `ref_complete`

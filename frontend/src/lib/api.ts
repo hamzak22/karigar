@@ -18,6 +18,8 @@ import type {
   MyBid,
   Notification,
   Page,
+  PriceAnswerIn,
+  PriceRequestIn,
   ProfileUpdateIn,
   PublicWorkerProfile,
   RegisterIn,
@@ -180,6 +182,9 @@ export const api = {
   myBids: (page: number, status?: BidStatus) =>
     request<Page<MyBid>>('GET', `/bids/mine${qs({ status, page, size: PAGE_SIZE })}`),
   acceptBid: (bidId: number) => request<Booking>('POST', `/bids/${bidId}/accept`),
+  declineBid: (bidId: number) => request<Bid>('POST', `/bids/${bidId}/decline`),
+  askLowerPrice: (bidId: number, data: PriceRequestIn) => request<Bid>('POST', `/bids/${bidId}/price-requests`, data),
+  answerPrice: (bidId: number, data: PriceAnswerIn) => request<MyBid>('POST', `/bids/${bidId}/price-answer`, data),
 
   // F7 lifecycle, F8 reviews
   bookings: (page: number, side?: Role, status?: BookingStatus) =>

@@ -105,7 +105,7 @@ Pakistan time.
 | --- | --- | --- |
 | BR-1 (revised) | Nobody deals with themselves: no bid on your own job, no direct request, booking or review to yourself | `no_self_bid`, `no_self_direct`, `no_self_booking`, `no_self_review` |
 | BR-3 | A worker bids only on public jobs in their city and trades, or on requests sent to them | Service only |
-| BR-4 | One bid per worker per job | `one_bid_per_worker` |
+| BR-4 (revised) | One bid per worker per job. Its price can go down, only when the customer asks, at most 3 times | `one_bid_per_worker`, and the checks on `bid_price_requests` |
 | BR-5 | Only the customer sees the bids on a job | Service only |
 | BR-6, BR-7 | Only a pending bid on an open job can be accepted, once | `one_booking_per_job`, `one_booking_per_bid` |
 | BR-8 (revised) | Only the six allowed booking changes; the worker marks the work done and the customer confirms it | `started_recorded`, `done_recorded`, `completed_recorded`, `cancel_recorded` check the dates and reasons |
@@ -229,9 +229,15 @@ can report a problem from the booking, and the team settles it with `scripts/set
 | --- | --- | --- | --- |
 | Job posted | Open | | The worker, for a direct request |
 | Bid sent | | Pending | The customer |
+| Customer asks for a lower price | | Still pending, same price | The worker |
+| Worker agrees, names a price in between, or keeps theirs | | Still pending, at the price that follows | The customer |
+| Customer declines a bid | Still open | That one rejected, for good | That worker |
 | Bid accepted | In progress | One accepted, the rest rejected | Every bidder |
 | Customer cancels the job | Cancelled | Rejected | Every bidder, and the worker who was asked |
 | Worker declines a direct request | Cancelled, with a note | Rejected | The customer |
+
+The customer can accept a bid while the worker is still deciding on a lower price. Both changes take
+the same lock on the job, and a price never rises, so the customer never books at more than they saw.
 
 Open jobs never expire (TBD-1). The feed shows how long ago each was posted.
 
@@ -352,6 +358,8 @@ These need to go into SRS revision 1.1.
 
 - **BR-1** fixed one role at sign-up. Now every account can hire, and worker mode can be turned on at
   any time.
+- **BR-4** fixed a bid's price once sent. Now the customer can decline a bid, or ask for a lower
+  price. This adds the table `bid_price_requests`.
 - **BR-8** let the worker complete a booking alone. Now the customer confirms the work or sends it
   back, and it completes by itself after 48 hours. This adds the status `AWAITING_CONFIRMATION` and
   the columns `bookings.done_at` and `bookings.not_done_reason`.

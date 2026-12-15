@@ -98,9 +98,10 @@ const rowPad = 'px-4 py-4 sm:px-6 sm:py-5'
 /**
  * One row of a RowList that is a single big tap target. `aside` holds a control of its own
  * (such as a save button) in the bottom-right corner, outside the link. Without `to`, the
- * row is plain text: for something that can no longer be opened.
+ * row is plain text: for something that can no longer be opened. `footer` goes below, outside the
+ * link, for controls that need room.
  */
-export function Row({ to, aside, children }: { to?: string; aside?: ReactNode; children: ReactNode }) {
+export function Row({ to, aside, footer, children }: { to?: string; aside?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   const pad = `${rowPad} ${aside ? 'pr-16 sm:pr-20' : ''}`
   return (
     <li className="relative">
@@ -115,6 +116,7 @@ export function Row({ to, aside, children }: { to?: string; aside?: ReactNode; c
         <div className={pad}>{children}</div>
       )}
       {aside && <div className="absolute right-3 bottom-3 sm:right-5 sm:bottom-4">{aside}</div>}
+      {footer}
     </li>
   )
 }

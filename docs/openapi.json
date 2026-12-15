@@ -1744,6 +1744,293 @@
         }
       }
     },
+    "/api/bids/{bid_id}/decline": {
+      "post": {
+        "tags": [
+          "bids"
+        ],
+        "summary": "Decline Bid",
+        "description": "Turn one offer down for good. The job stays open for the others.",
+        "operationId": "decline_bid_api_bids__bid_id__decline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bid_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bid Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your job (NOT_OWNER)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such offer (BID_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "JOB_NOT_OPEN or BID_NOT_PENDING",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bids/{bid_id}/price-requests": {
+      "post": {
+        "tags": [
+          "bids"
+        ],
+        "summary": "Ask Lower Price",
+        "description": "Ask the worker for a lower price, up to 3 times per offer.",
+        "operationId": "ask_lower_price_api_bids__bid_id__price_requests_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bid_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bid Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BidOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your job (NOT_OWNER)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or not lower (PRICE_NOT_LOWER)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such offer (BID_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "JOB_NOT_OPEN, BID_NOT_PENDING, PRICE_REQUEST_OPEN (not answered yet) or PRICE_REQUEST_LIMIT (asked 3 times)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bids/{bid_id}/price-answer": {
+      "post": {
+        "tags": [
+          "bids"
+        ],
+        "summary": "Answer Price",
+        "description": "Answer the customer's price: agree, name a price in between, or keep yours.",
+        "operationId": "answer_price_api_bids__bid_id__price_answer_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bid_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Bid Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyBidOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Worker mode is off, or not your record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, or PRICE_OUT_OF_RANGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not your offer (BID_NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "JOB_NOT_OPEN, BID_NOT_PENDING or NO_PRICE_REQUEST",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bookings": {
       "get": {
         "tags": [
@@ -3117,6 +3404,20 @@
           },
           "worker": {
             "$ref": "#/components/schemas/BidderOut"
+          },
+          "price_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceRequestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price_requests_left": {
+            "type": "integer",
+            "title": "Price Requests Left"
           }
         },
         "type": "object",
@@ -3129,7 +3430,9 @@
           "note",
           "status",
           "created_at",
-          "worker"
+          "worker",
+          "price_request",
+          "price_requests_left"
         ],
         "title": "BidOut"
       },
@@ -3838,6 +4141,22 @@
             "type": "boolean",
             "title": "Has Bid"
           },
+          "my_bid_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "ACCEPTED",
+                  "REJECTED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Bid Status"
+          },
           "booking_id": {
             "anyOf": [
               {
@@ -3876,7 +4195,7 @@
           "has_bid"
         ],
         "title": "JobOut",
-        "description": "A job as one viewer may see it.\n\n`address_detail` is null unless the viewer owns the job or is the booked worker (BR-10).\n`bid_count` is filled only for the owner (bids are private, BR-5).\n`has_bid` says whether the viewing worker has already bid on it.\n`booking_id` is filled once a bid is accepted, for the customer and the booked worker only.\n`is_saved` says whether the viewing worker has saved it (F11)."
+        "description": "A job as one viewer may see it.\n\n`address_detail` is null unless the viewer owns the job or is the booked worker (BR-10).\n`bid_count` is filled only for the owner (bids are private, BR-5).\n`has_bid` says whether the viewing worker has already bid on it, and `my_bid_status` how that\nbid stands.\n`booking_id` is filled once a bid is accepted, for the customer and the booked worker only.\n`is_saved` says whether the viewing worker has saved it (F11)."
       },
       "LoginIn": {
         "properties": {
@@ -3973,6 +4292,16 @@
               }
             ],
             "title": "Booking Id"
+          },
+          "price_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceRequestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3985,7 +4314,8 @@
           "status",
           "created_at",
           "job",
-          "booking_id"
+          "booking_id",
+          "price_request"
         ],
         "title": "MyBidOut",
         "description": "One of the caller's own bids (REQ-BID-7). `booking_id` is set once it is accepted."
@@ -4352,6 +4682,130 @@
           "full_name"
         ],
         "title": "PersonOut"
+      },
+      "PriceAnswerIn": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "AGREED",
+              "NEW_PRICE",
+              "KEPT"
+            ],
+            "title": "Answer"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "PriceAnswerIn",
+        "description": "The worker's answer. NEW_PRICE needs an amount between the asked price and the bid's; the\nservice checks it.",
+        "example": {
+          "amount": 4500,
+          "answer": "NEW_PRICE"
+        }
+      },
+      "PriceRequestIn": {
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "PriceRequestIn",
+        "description": "The customer asks for a lower price, in the bid's own fee type. It must be below the\nbid's price, which the service checks.",
+        "example": {
+          "amount": 4000,
+          "note": "It is a small job"
+        }
+      },
+      "PriceRequestOut": {
+        "properties": {
+          "asked": {
+            "type": "integer",
+            "title": "Asked"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "old_amount": {
+            "type": "integer",
+            "title": "Old Amount"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AGREED",
+                  "NEW_PRICE",
+                  "KEPT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asked",
+          "note",
+          "old_amount",
+          "answer",
+          "created_at"
+        ],
+        "title": "PriceRequestOut",
+        "description": "The latest price request on a bid. `answer` is null while the worker has not answered."
       },
       "ProfileUpdateIn": {
         "properties": {
